@@ -1,0 +1,62 @@
+- !<AssetImportMetadata/552a3a70-6cd3-45ef-ae5d-1a55e35dfdda>
+  ImportedAssetIds:
+    TypeScriptAsset: !<reference> cf55c1b5-7a56-4c9e-b10e-9f6a5eb57b15
+  ImporterName: TypeScriptAssetImporter
+  PrimaryAsset: !<reference> cf55c1b5-7a56-4c9e-b10e-9f6a5eb57b15
+  PackageType: NotAPackage
+  LegacyPackagePolicy: ~
+  ExtraData:
+    {}
+  AssetDataMap:
+    TypeScriptAsset: !<own> 6658e580-84b5-4282-8375-ee37766e1a7c
+  DependentFiles:
+    []
+  ImporterSettings: !<AssetImporterSettings>
+    {}
+  CompressionSettings: !<own> 00000000-0000-0000-0000-000000000000
+- !<TypeScriptAssetData/6658e580-84b5-4282-8375-ee37766e1a7c>
+  SvgIcon: ""
+  SetupScript:
+    code: ""
+  Description: ""
+  VersionMajor: 0
+  VersionMinor: 0
+  VersionPatch: 0
+  VersionPrerelease: ""
+  UpdateOrder: 0
+  RunInEditor: false
+  ComponentUid: a9a3f43e-0125-419c-a3c2-6e6db64d9cf0
+  ExportUid: 00000000-0000-0000-0000-000000000000
+  PackagePolicy: CanBeUnpacked
+  ScriptInputsHidden:
+    guideRoot: false
+    lineWeightIcon: false
+    opacityIcon: false
+    switcherRoot: false
+    syncIcon: false
+    syncRoot: false
+  ScriptTypesHidden:
+    {}
+  ReadMe: !<reference> 00000000-0000-0000-0000-000000000000
+  DeclarationFile: !<reference> 00000000-0000-0000-0000-000000000000
+  Tags:
+    []
+  Attachments:
+    []
+  DefaultScriptInputs:
+    - switcherRoot: !<reference.SceneObject> 00000000-0000-0000-0000-000000000000
+      guideRoot: !<reference.SceneObject> 00000000-0000-0000-0000-000000000000
+      syncRoot: !<reference.SceneObject> 00000000-0000-0000-0000-000000000000
+      opacityIcon: !<reference.Texture> 00000000-0000-0000-0000-000000000000
+      lineWeightIcon: !<reference.Texture> 00000000-0000-0000-0000-000000000000
+      syncIcon: !<reference.Texture> 00000000-0000-0000-0000-000000000000
+  ScriptTypes:
+    -
+      {}
+  InputLines:
+    - // @input SceneObject switcherRoot
+    - // @input SceneObject guideRoot
+    - // @input SceneObject syncRoot
+    - // @input Asset.Texture opacityIcon
+    - // @input Asset.Texture lineWeightIcon
+    - // @input Asset.Texture syncIcon

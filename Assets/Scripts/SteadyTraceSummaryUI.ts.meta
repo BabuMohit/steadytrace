@@ -1,0 +1,53 @@
+- !<AssetImportMetadata/5c7d8616-5b0a-431c-8f2d-187fc2b1d56e>
+  ImportedAssetIds:
+    TypeScriptAsset: !<reference> eb4d8284-365a-486b-9b77-62b3084e5a29
+  ImporterName: TypeScriptAssetImporter
+  PrimaryAsset: !<reference> eb4d8284-365a-486b-9b77-62b3084e5a29
+  PackageType: NotAPackage
+  LegacyPackagePolicy: ~
+  ExtraData:
+    {}
+  AssetDataMap:
+    TypeScriptAsset: !<own> b6d3d33d-23ce-4852-a3d7-4ab6aa69f222
+  DependentFiles:
+    []
+  ImporterSettings: !<AssetImporterSettings>
+    {}
+  CompressionSettings: !<own> 00000000-0000-0000-0000-000000000000
+- !<TypeScriptAssetData/b6d3d33d-23ce-4852-a3d7-4ab6aa69f222>
+  SvgIcon: ""
+  SetupScript:
+    code: ""
+  Description: ""
+  VersionMajor: 0
+  VersionMinor: 0
+  VersionPatch: 0
+  VersionPrerelease: ""
+  UpdateOrder: 0
+  RunInEditor: false
+  ComponentUid: 6f747bba-21ef-4462-8e1e-57b196af6ada
+  ExportUid: 00000000-0000-0000-0000-000000000000
+  PackagePolicy: CanBeUnpacked
+  ScriptInputsHidden:
+    checkCircleIcon: false
+    restartIcon: false
+    summaryCardRoot: false
+  ScriptTypesHidden:
+    {}
+  ReadMe: !<reference> 00000000-0000-0000-0000-000000000000
+  DeclarationFile: !<reference> 00000000-0000-0000-0000-000000000000
+  Tags:
+    []
+  Attachments:
+    []
+  DefaultScriptInputs:
+    - summaryCardRoot: !<reference.SceneObject> 00000000-0000-0000-0000-000000000000
+      checkCircleIcon: !<reference.Texture> 00000000-0000-0000-0000-000000000000
+      restartIcon: !<reference.Texture> 00000000-0000-0000-0000-000000000000
+  ScriptTypes:
+    -
+      {}
+  InputLines:
+    - // @input SceneObject summaryCardRoot
+    - // @input Asset.Texture checkCircleIcon
+    - // @input Asset.Texture restartIcon

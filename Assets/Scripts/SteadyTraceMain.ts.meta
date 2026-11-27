@@ -1,0 +1,83 @@
+- !<AssetImportMetadata/e7d29172-a59d-4a5d-a9a8-4c87d5fdc915>
+  ImportedAssetIds:
+    TypeScriptAsset: !<reference> 799aada5-8cf4-4e22-93b1-ae86110b2557
+  ImporterName: TypeScriptAssetImporter
+  PrimaryAsset: !<reference> 799aada5-8cf4-4e22-93b1-ae86110b2557
+  PackageType: NotAPackage
+  LegacyPackagePolicy: ~
+  ExtraData:
+    {}
+  AssetDataMap:
+    TypeScriptAsset: !<own> b6955300-1144-4ce5-afb9-06c3879a94b7
+  DependentFiles:
+    []
+  ImporterSettings: !<AssetImporterSettings>
+    {}
+  CompressionSettings: !<own> 00000000-0000-0000-0000-000000000000
+- !<TypeScriptAssetData/b6955300-1144-4ce5-afb9-06c3879a94b7>
+  SvgIcon: ""
+  SetupScript:
+    code: ""
+  Description: ""
+  VersionMajor: 0
+  VersionMinor: 0
+  VersionPatch: 0
+  VersionPrerelease: ""
+  UpdateOrder: 0
+  RunInEditor: false
+  ComponentUid: ed457463-e753-4de2-905e-60da9316f9ab
+  ExportUid: 00000000-0000-0000-0000-000000000000
+  PackagePolicy: CanBeUnpacked
+  ScriptInputsHidden:
+    autoSyncOnStart: false
+    bannerSeconds: false
+    cloudSync: false
+    controlsStripUI: false
+    fadeStep: false
+    guideRenderer: false
+    minOpacity: false
+    soundEnabled: false
+    startAssignmentIndex: false
+    statusUI: false
+    summaryUI: false
+    tableControlsUI: false
+    voiceEnabled: false
+  ScriptTypesHidden:
+    {}
+  ReadMe: !<reference> 00000000-0000-0000-0000-000000000000
+  DeclarationFile: !<reference> 00000000-0000-0000-0000-000000000000
+  Tags:
+    []
+  Attachments:
+    []
+  DefaultScriptInputs:
+    - guideRenderer: !<MappingBased.AssignableType_1> 00000000-0000-0000-0000-000000000000
+      tableControlsUI: !<MappingBased.AssignableType_2> 00000000-0000-0000-0000-000000000000
+      controlsStripUI: !<MappingBased.AssignableType_3> 00000000-0000-0000-0000-000000000000
+      statusUI: !<MappingBased.AssignableType_4> 00000000-0000-0000-0000-000000000000
+      summaryUI: !<MappingBased.AssignableType_5> 00000000-0000-0000-0000-000000000000
+      cloudSync: !<MappingBased.AssignableType_6> 00000000-0000-0000-0000-000000000000
+      bannerSeconds: !<float> 2.000000
+      fadeStep: 0.250000
+      minOpacity: 0.200000
+      voiceEnabled: true
+      soundEnabled: true
+      autoSyncOnStart: false
+      startAssignmentIndex: !<float> 0.000000
+  ScriptTypes:
+    -
+      {}
+  InputLines:
+    - // @input AssignableType_1 guideRenderer
+    - // @input AssignableType_2 tableControlsUI
+    - // @input AssignableType_3 controlsStripUI
+    - // @input AssignableType_4 statusUI
+    - // @input AssignableType_5 summaryUI
+    - // @input AssignableType_6 cloudSync
+    - '// @input float bannerSeconds = 2 {"hint":"Seconds each transition banner stays up", "widget":"slider", "min":0.5, "max":5, "step":0.1}'
+    - "// @input float fadeStep = 0.25 {\"hint\":\"Opacity removed by one 'Fade'\"}"
+    - '// @input float minOpacity = 0.2 {"hint":"Opacity floor"}'
+    - // @input bool voiceEnabled = true
+    - // @input bool soundEnabled = true
+    - '// @input bool autoSyncOnStart {"hint":"Fetch the Snap Cloud queue once at start (Layer 2)"}'
+    - '// @input float startAssignmentIndex {"widget":"combobox", "values":[{"label":"1", "value":0}, {"label":"2", "value":1}, {"label":"3", "value":2}, {"label":"4", "value":3}]}'

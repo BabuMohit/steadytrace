@@ -1,0 +1,65 @@
+- !<AssetImportMetadata/6d9f75c3-fc45-45fe-99a4-10e8fcfd84df>
+  ImportedAssetIds:
+    TypeScriptAsset: !<reference> 917e4031-aa0f-45cc-8256-8b9ed62ced3c
+  ImporterName: TypeScriptAssetImporter
+  PrimaryAsset: !<reference> 917e4031-aa0f-45cc-8256-8b9ed62ced3c
+  PackageType: NotAPackage
+  LegacyPackagePolicy: ~
+  ExtraData:
+    {}
+  AssetDataMap:
+    TypeScriptAsset: !<own> 901d9ff5-313b-43d7-8401-f61cc6723362
+  DependentFiles:
+    []
+  ImporterSettings: !<AssetImporterSettings>
+    {}
+  CompressionSettings: !<own> 00000000-0000-0000-0000-000000000000
+- !<TypeScriptAssetData/901d9ff5-313b-43d7-8401-f61cc6723362>
+  SvgIcon: ""
+  SetupScript:
+    code: ""
+  Description: ""
+  VersionMajor: 0
+  VersionMinor: 0
+  VersionPatch: 0
+  VersionPrerelease: ""
+  UpdateOrder: 0
+  RunInEditor: false
+  ComponentUid: 97464115-20d3-4c01-ad89-cf4e9b7cd8fb
+  ExportUid: 00000000-0000-0000-0000-000000000000
+  PackagePolicy: CanBeUnpacked
+  ScriptInputsHidden:
+    arrowBackIcon: false
+    arrowForwardIcon: false
+    backRoot: false
+    micIcon: false
+    nextRoot: false
+    replayIcon: false
+    voiceHintRoot: false
+  ScriptTypesHidden:
+    {}
+  ReadMe: !<reference> 00000000-0000-0000-0000-000000000000
+  DeclarationFile: !<reference> 00000000-0000-0000-0000-000000000000
+  Tags:
+    []
+  Attachments:
+    []
+  DefaultScriptInputs:
+    - backRoot: !<reference.SceneObject> 00000000-0000-0000-0000-000000000000
+      nextRoot: !<reference.SceneObject> 00000000-0000-0000-0000-000000000000
+      voiceHintRoot: !<reference.SceneObject> 00000000-0000-0000-0000-000000000000
+      arrowBackIcon: !<reference.Texture> 00000000-0000-0000-0000-000000000000
+      arrowForwardIcon: !<reference.Texture> 00000000-0000-0000-0000-000000000000
+      replayIcon: !<reference.Texture> 00000000-0000-0000-0000-000000000000
+      micIcon: !<reference.Texture> 00000000-0000-0000-0000-000000000000
+  ScriptTypes:
+    -
+      {}
+  InputLines:
+    - // @input SceneObject backRoot
+    - // @input SceneObject nextRoot
+    - // @input SceneObject voiceHintRoot
+    - // @input Asset.Texture arrowBackIcon
+    - // @input Asset.Texture arrowForwardIcon
+    - // @input Asset.Texture replayIcon
+    - // @input Asset.Texture micIcon

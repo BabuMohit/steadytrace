@@ -1,0 +1,19 @@
+import {scenariosIndex} from "Leaf.lspkg/Scenarios/decorator/ScenarioIndexDecorator"
+import {ScenarioMetadata} from "Leaf.lspkg/Scenarios/scenario/ScenarioMetadata"
+import {SteadyTraceOpensWorkingScenario} from "./SteadyTraceOpensWorkingScenario"
+import {SteadyTraceControlsScenario} from "./SteadyTraceControlsScenario"
+import {SteadyTracePartNavScenario} from "./SteadyTracePartNavScenario"
+import {SteadyTraceCompletionScenario} from "./SteadyTraceCompletionScenario"
+import {SteadyTraceSwitcherScenario} from "./SteadyTraceSwitcherScenario"
+
+@component
+export class LeafIndex extends BaseScriptComponent {
+  @scenariosIndex
+  static scenariosIndex: ScenarioMetadata[] = [
+    {id: "c1-opens-working", typename: SteadyTraceOpensWorkingScenario.getTypeName()},
+    {id: "c2-showme-width-opacity", typename: SteadyTraceControlsScenario.getTypeName()},
+    {id: "c3-next-back-reps", typename: SteadyTracePartNavScenario.getTypeName()},
+    {id: "c4-completion-summary-restart", typename: SteadyTraceCompletionScenario.getTypeName()},
+    {id: "c5-switcher-mandala", typename: SteadyTraceSwitcherScenario.getTypeName()},
+  ]
+}

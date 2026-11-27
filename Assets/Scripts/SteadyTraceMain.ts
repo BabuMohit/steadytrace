@@ -1,0 +1,570 @@
+/**
+ * SteadyTraceMain — entry orchestrator (on authored SceneObject "SteadyTraceRoot", top of hierarchy).
+ *
+ * Owns: lifecycle, the session state machine (SteadyTraceSession), banner/transition timers,
+ * wiring UI events + voice + sync to the same actions, and the public LEAF action/state API.
+ * Expects @inputs: guideRenderer, the four *UI modules, optional cloudSync.
+ * Must not: create UI (Text/UIKit live only in *UI.ts), build authored roots, or touch any
+ * sibling ScriptComponent from onAwake (all cross-component work happens in onStart).
+ * Size: >400 lines because the LEAF test surface (10 actions + ~30 read-only getters) is
+ * required to live on this one component; logic itself is delegated to State/GuideRenderer.
+ */
+import { SteadyTraceGuideRenderer } from "./SteadyTraceGuideRenderer";
+import { SteadyTraceTableControlsUI } from "./SteadyTraceTableControlsUI";
+import { SteadyTraceControlsStripUI } from "./SteadyTraceControlsStripUI";
+import { SteadyTraceStatusUI } from "./SteadyTraceStatusUI";
+import { SteadyTraceSummaryUI } from "./SteadyTraceSummaryUI";
+import { SteadyTraceCloudSync } from "./SteadyTraceCloudSync";
+import { SteadyTraceSession } from "./SteadyTraceState";
+import { buildTodaysSeries } from "./SteadyTraceQueue";
+import { SteadyTraceAudioController } from "./SteadyTraceAudioController";
+import { SteadyTraceVoice } from "./SteadyTraceVoice";
+import {
+    Assignment,
+    DotState,
+    GuideWidth,
+    PartState,
+    Phase,
+    SessionSummaryData,
+    TemplateType,
+} from "./SteadyTraceTypes";
+import {
+    OFFLINE_NOTE,
+    ROOTS,
+    VOICE_HINT_TEXT,
+    completeBanner,
+    readyBanner,
+} from "./SteadyTraceSceneContracts";
+
+interface PendingTimer {
+    tag: string;
+    at: number;
+    fn: () => void;
+}
+
+@component
+export class SteadyTraceMain extends BaseScriptComponent {
+    @input
+    guideRenderer!: SteadyTraceGuideRenderer;
+
+    @input
+    tableControlsUI!: SteadyTraceTableControlsUI;
+
+    @input
+    controlsStripUI!: SteadyTraceControlsStripUI;
+
+    @input
+    statusUI!: SteadyTraceStatusUI;
+
+    @input
+    summaryUI!: SteadyTraceSummaryUI;
+
+    @input
+    @allowUndefined
+    cloudSync: SteadyTraceCloudSync;
+
+    @input
+    @hint("Seconds each transition banner stays up")
+    @widget(new SliderWidget(0.5, 5, 0.1))
+    bannerSeconds: number = 2.0;
+
+    @input
+    @hint("Opacity removed by one 'Fade'")
+    fadeStep: number = 0.25;
+
+    @input
+    @hint("Opacity floor")
+    minOpacity: number = 0.2;
+
+    @input
+    voiceEnabled: boolean = true;
+
+    @input
+    soundEnabled: boolean = true;
+
+    @input
+    @hint("Fetch the Snap Cloud queue once at start (Layer 2)")
+    autoSyncOnStart: boolean = false;
+
+    @input
+    @widget(new ComboBoxWidget([
+        new ComboBoxItem("1", 0),
+        new ComboBoxItem("2", 1),
+        new ComboBoxItem("3", 2),
+        new ComboBoxItem("4", 3),
+    ]))
+    startAssignmentIndex: number = 0;
+
+    private session: SteadyTraceSession | null = null;
+    private audio: SteadyTraceAudioController | null = null;
+    private voice: SteadyTraceVoice | null = null;
+    private started = false;
+    private refsOk = false;
+    private timers: PendingTimer[] = [];
+    private _bannerText = "";
+    private _bannerVisible = false;
+    private _summaryVisible = false;
+    private _lastSummary: SessionSummaryData | null = null;
+    private _syncStatus = "local";
+    private _voiceAvailable = false;
+
+    // ------------------------------------------------------------------ lifecycle
+
+    onAwake(): void {
+        // Own-field setup only. Sibling ScriptComponents are not awake yet.
+        this.refsOk = this.validateRefs();
+        this.createEvent("OnStartEvent").bind(() => this.onStart());
+        this.createEvent("UpdateEvent").bind(() => this.tickTimers());
+    }
+
+    private validateRefs(): boolean {
+        const missing: string[] = [];
+        if (!this.guideRenderer) missing.push("guideRenderer");
+        if (!this.tableControlsUI) missing.push("tableControlsUI");
+        if (!this.controlsStripUI) missing.push("controlsStripUI");
+        if (!this.statusUI) missing.push("statusUI");
+        if (!this.summaryUI) missing.push("summaryUI");
+        if (missing.length > 0) {
+            print("[SteadyTrace] Main: required @input not wired: " + missing.join(", ") + " — check bootstrap wiring.");
+        }
+        // Only the guide is essential to run; UI calls are null-guarded.
+        return !!this.guideRenderer;
+    }
+
+    private onStart(): void {
+        // Brief: opacity never goes below 20%, whatever the Inspector says.
+        const floor = Math.min(1, Math.max(0.2, this.minOpacity));
+        this.session = new SteadyTraceSession(buildTodaysSeries(), getTime(), floor, this.fadeStep);
+        this.hideStandInsOnDevice();
+        try {
+            this.audio = new SteadyTraceAudioController(this.getSceneObject());
+            this.audio.setMuted(!this.soundEnabled);
+        } catch (e) {
+            this.audio = null;
+            print("[SteadyTrace] audio init failed: " + e);
+        }
+        this.subscribeUI();
+        this.started = true;
+
+        this.startVoice();
+        this.pushQueueLabels();
+        if (this.controlsStripUI) this.controlsStripUI.setSyncStatus("", false);
+        if (this.summaryUI) this.summaryUI.hideSummary();
+        if (this.statusUI) this.statusUI.setRepCount(0);
+
+        const startIndex = Math.max(0, Math.min(this.startAssignmentIndex, this.session.assignmentCount - 1));
+        if (startIndex !== 0) this.session.selectAssignment(startIndex);
+        this.enterCurrentAssignment();
+        print("[SteadyTrace] started — " + this.session.assignmentCount + " assignments, opening " + this.currentAssignmentId);
+
+        if (this.autoSyncOnStart) this.sync();
+    }
+
+    /**
+     * The virtual table + A4 sheet are preview stand-ins for the real ones. On the additive
+     * Specs display they would glow over the real paper and outshine the cyan guide, so they
+     * only render in the Lens Studio preview.
+     */
+    private hideStandInsOnDevice(): void {
+        let isEditor = true;
+        try {
+            isEditor = global.deviceInfoSystem.isEditor();
+        } catch (e) {
+            isEditor = true;
+        }
+        if (isEditor) return;
+        const names = [ROOTS.table, ROOTS.sheet];
+        const visit = (o: SceneObject) => {
+            if (names.indexOf(o.name) >= 0) o.enabled = false;
+            for (let i = 0; i < o.getChildrenCount(); i++) visit(o.getChild(i));
+        };
+        for (let i = 0; i < global.scene.getRootObjectsCount(); i++) visit(global.scene.getRootObject(i));
+        print("[SteadyTrace] on device — stand-in table and sheet hidden");
+    }
+
+    private subscribeUI(): void {
+        if (this.tableControlsUI) {
+            this.tableControlsUI.onNext.add(() => this.next());
+            this.tableControlsUI.onBack.add(() => this.back());
+            this.tableControlsUI.onShowMe.add(() => this.showMe());
+        }
+        if (this.controlsStripUI) {
+            this.controlsStripUI.onSelectAssignment.add((i: number) => this.selectAssignment(i));
+            this.controlsStripUI.onOpacityChanged.add((v: number) => this.setOpacity(v));
+            this.controlsStripUI.onWidthSelected.add((w: GuideWidth) => this.setWidth(w));
+            this.controlsStripUI.onSync.add(() => this.sync());
+        }
+        if (this.summaryUI) {
+            this.summaryUI.onRestart.add(() => this.restart());
+        }
+    }
+
+    private startVoice(): void {
+        this._voiceAvailable = false;
+        if (this.voiceEnabled) {
+            try {
+                this.voice = new SteadyTraceVoice({
+                    next: () => this.next(),
+                    back: () => this.back(),
+                    showMe: () => this.showMe(),
+                    thicker: () => this.thicker(),
+                    fade: () => this.fade(),
+                });
+                this._voiceAvailable = this.voice.start();
+            } catch (e) {
+                this._voiceAvailable = false;
+                print("[SteadyTrace] voice unavailable: " + e);
+            }
+        }
+        if (this.tableControlsUI) this.tableControlsUI.setVoiceHint(VOICE_HINT_TEXT, this._voiceAvailable);
+        print("[SteadyTrace] voice available=" + this._voiceAvailable);
+    }
+
+    // ------------------------------------------------------------------ public actions (LEAF API)
+
+    next(): void {
+        if (!this.started || !this.session) return;
+        const result = this.session.next();
+        if (result === "ignored") {
+            print("[SteadyTrace] next ignored (phase=" + this.session.phase + ")");
+            return;
+        }
+        if (this.statusUI) this.statusUI.setRepCount(this.session.repCount);
+        if (result === "advanced") {
+            this.playClick();
+            this.guideRenderer.applyPartStates(this.session.partStates, this.session.partIndex, true);
+            this.refreshButtons();
+            print("[SteadyTrace] next -> part " + (this.session.partIndex + 1) + "/" + this.session.partCount + ", reps=" + this.session.repCount);
+            return;
+        }
+        // Assignment finished (assignmentComplete | seriesComplete).
+        const number = this.session.assignmentIndex + 1;
+        const finishedId = this.currentAssignmentId;
+        this.playComplete();
+        if (!this.session.isImage) {
+            this.guideRenderer.applyPartStates(this.session.partStates, -1, true);
+        }
+        this.guideRenderer.fadeOutAll(-1); // renderer's fadeOutSeconds @input (0.6 s)
+        this.refreshButtons();
+        this.showBanner(completeBanner(number), this.bannerSeconds);
+        this.reportCompletion(finishedId);
+        print("[SteadyTrace] assignment " + number + " complete (" + result + "), reps=" + this.session.repCount
+            + ", assignments=" + this.session.assignmentsCompleted);
+
+        if (result === "seriesComplete") {
+            this.schedule("transition", this.bannerSeconds, () => this.showSummaryCard());
+        } else {
+            this.schedule("transition", this.bannerSeconds, () => this.advanceToNextAssignment());
+        }
+    }
+
+    back(): void {
+        if (!this.started || !this.session) return;
+        const result = this.session.back();
+        if (result !== "steppedBack") {
+            print("[SteadyTrace] back " + result + " (part " + (this.session.partIndex + 1) + ")");
+            return;
+        }
+        this.playClick();
+        this.guideRenderer.applyPartStates(this.session.partStates, this.session.partIndex, true);
+        this.refreshButtons();
+        print("[SteadyTrace] back -> part " + (this.session.partIndex + 1) + "/" + this.session.partCount);
+    }
+
+    showMe(): void {
+        if (!this.started || !this.session) return;
+        if (!this.session.recordShowMe()) {
+            print("[SteadyTrace] show me ignored (no active part)");
+            return;
+        }
+        this.playClick();
+        this.guideRenderer.playDot();
+        print("[SteadyTrace] show me -> dot replay, count=" + this.session.showMeCount);
+    }
+
+    setWidth(width: GuideWidth): void {
+        if (!this.started || !this.session) return;
+        this.session.setWidth(width);
+        this.applyWidth();
+    }
+
+    thicker(): void {
+        if (!this.started || !this.session) return;
+        this.session.thicker();
+        this.applyWidth();
+    }
+
+    setOpacity(value: number): void {
+        if (!this.started || !this.session) return;
+        const v = this.session.setOpacity(value);
+        this.guideRenderer.setOpacity(v);
+        if (this.controlsStripUI) this.controlsStripUI.setOpacity(v);
+        print("[SteadyTrace] opacity -> " + v.toFixed(2));
+    }
+
+    fade(): void {
+        if (!this.started || !this.session) return;
+        const v = this.session.fade();
+        this.guideRenderer.setOpacity(v);
+        if (this.controlsStripUI) this.controlsStripUI.setOpacity(v);
+        print("[SteadyTrace] fade -> opacity " + v.toFixed(2));
+    }
+
+    selectAssignment(index: number): void {
+        if (!this.started || !this.session) return;
+        if (index < 0 || index >= this.session.assignmentCount) {
+            print("[SteadyTrace] select ignored: index " + index);
+            return;
+        }
+        this.cancelTimers("transition");
+        this.hideSummaryCard();
+        this.session.selectAssignment(index);
+        this.enterCurrentAssignment();
+        print("[SteadyTrace] switched to assignment " + (index + 1) + " (" + this.currentAssignmentId + ")");
+    }
+
+    restart(): void {
+        if (!this.started || !this.session) return;
+        this.cancelTimers("transition");
+        this.hideSummaryCard();
+        this.session.restart(getTime());
+        if (this.statusUI) this.statusUI.setRepCount(0);
+        this.enterCurrentAssignment();
+        print("[SteadyTrace] restart -> assignment 1, counters reset");
+    }
+
+    /** Layer 2: refresh the queue from Snap Cloud. Never blocks or breaks Layer 1. */
+    sync(): void {
+        if (!this.started || !this.session) return;
+        const cloud = this.cloudSync;
+        if (!cloud || !cloud.isConfigured) {
+            this.setOffline("not configured");
+            return;
+        }
+        if (this.controlsStripUI) this.controlsStripUI.setSyncBusy(true);
+        this._syncStatus = "syncing";
+        print("[SteadyTrace] sync: fetching queue");
+        let p: Promise<Assignment[] | null>;
+        try {
+            p = cloud.fetchQueue();
+        } catch (e) {
+            this.setOffline("" + e);
+            return;
+        }
+        p.then((queue: Assignment[] | null) => {
+            if (this.controlsStripUI) this.controlsStripUI.setSyncBusy(false);
+            if (!queue || queue.length === 0 || !this.session) {
+                this.setOffline(cloud.lastStatus);
+                return;
+            }
+            this.cancelTimers("transition");
+            this.hideSummaryCard();
+            this.session.setQueue(queue);
+            this.pushQueueLabels();
+            this._syncStatus = "synced";
+            if (this.controlsStripUI) this.controlsStripUI.setSyncStatus("", false);
+            this.enterCurrentAssignment();
+            print("[SteadyTrace] sync: loaded " + queue.length + " assignments");
+        }).catch((e: any) => this.setOffline("" + e));
+    }
+
+    // ------------------------------------------------------------------ read-only state (LEAF API)
+
+    get currentAssignmentIndex(): number { return this.session ? this.session.assignmentIndex : -1; }
+    get currentAssignmentId(): string {
+        const a = this.session ? this.session.assignment : null;
+        return a ? a.id : "";
+    }
+    get currentAssignmentTitle(): string {
+        const a = this.session ? this.session.assignment : null;
+        return a ? a.title : "";
+    }
+    get assignmentCount(): number { return this.session ? this.session.assignmentCount : 0; }
+    get templateType(): TemplateType {
+        const a = this.session ? this.session.assignment : null;
+        return a ? a.template_type : "parts";
+    }
+    get isImageAssignment(): boolean { return this.session ? this.session.isImage : false; }
+    get currentPartIndex(): number { return this.session ? this.session.partIndex : 0; }
+    get partCount(): number { return this.session ? this.session.partCount : 0; }
+    partState(i: number): PartState { return this.session ? this.session.partState(i) : "hidden"; }
+    get partStates(): PartState[] { return this.session ? this.session.partStates : []; }
+    partAlpha(i: number): number { return this.guideRenderer ? this.guideRenderer.partAlpha(i) : 0; }
+    get repCount(): number { return this.session ? this.session.repCount : 0; }
+    get partsCompleted(): number { return this.session ? this.session.partsCompleted : 0; }
+    get assignmentsCompleted(): number { return this.session ? this.session.assignmentsCompleted : 0; }
+    get showMeCount(): number { return this.session ? this.session.showMeCount : 0; }
+    get elapsedSeconds(): number { return this.session ? this.session.elapsedSeconds(getTime()) : 0; }
+    get dotState(): DotState { return this.guideRenderer ? this.guideRenderer.dotState : "hidden"; }
+    get dotTravelCount(): number { return this.guideRenderer ? this.guideRenderer.dotTravelCount : 0; }
+    get lineWidth(): GuideWidth { return this.session ? this.session.width : "medium"; }
+    get lineWidthCm(): number { return this.guideRenderer ? this.guideRenderer.lineWidthCm : 0; }
+    get guideOpacity(): number { return this.session ? this.session.opacity : 1; }
+    get renderedOpacity(): number { return this.guideRenderer ? this.guideRenderer.guideOpacity : 0; }
+    get guideVisible(): boolean { return this.guideRenderer ? this.guideRenderer.guideVisible : false; }
+    get mandalaVisible(): boolean { return this.guideRenderer ? this.guideRenderer.mandalaVisible : false; }
+    get bannerText(): string { return this._bannerText; }
+    get bannerVisible(): boolean { return this._bannerVisible; }
+    get summaryVisible(): boolean { return this._summaryVisible; }
+    get summaryData(): SessionSummaryData | null { return this._lastSummary; }
+    get phase(): Phase { return this.session ? this.session.phase : "ready"; }
+    get voiceAvailable(): boolean { return this._voiceAvailable; }
+    get syncStatus(): string { return this._syncStatus; }
+    get isStarted(): boolean { return this.started; }
+
+    // ------------------------------------------------------------------ internals
+
+    /** Load the session's current assignment into the renderer + UI and show the Ready banner. */
+    private enterCurrentAssignment(): void {
+        if (!this.session) return;
+        const a = this.session.assignment;
+        if (!a) {
+            print("[SteadyTrace] queue is empty — nothing to show");
+            return;
+        }
+        if (this.refsOk) {
+            this.guideRenderer.loadAssignment(a, this.session.width, this.session.opacity);
+            if (!this.session.isImage) {
+                this.guideRenderer.applyPartStates(this.session.partStates, this.session.partIndex, true);
+            }
+        }
+        if (this.controlsStripUI) {
+            this.controlsStripUI.setSelectedAssignment(this.session.assignmentIndex);
+            this.controlsStripUI.setWidth(this.session.width);
+            this.controlsStripUI.setOpacity(this.session.opacity);
+            this.controlsStripUI.setWidthEnabled(!this.session.isImage);
+        }
+        this.refreshButtons();
+        this.showBanner(readyBanner(this.session.assignmentIndex + 1), this.bannerSeconds);
+        print("[SteadyTrace] assignment " + (this.session.assignmentIndex + 1) + " ready: " + a.id
+            + " (" + a.template_type + ", " + this.session.partCount + " parts, width=" + this.session.width
+            + ", opacity=" + this.session.opacity.toFixed(2) + ")");
+    }
+
+    private advanceToNextAssignment(): void {
+        if (!this.session) return;
+        if (!this.session.advanceAfterComplete()) {
+            this.showSummaryCard();
+            return;
+        }
+        this.enterCurrentAssignment();
+    }
+
+    private showSummaryCard(): void {
+        if (!this.session) return;
+        this.hideBanner();
+        this.session.enterSummary();
+        this._lastSummary = this.session.summary(getTime());
+        this._summaryVisible = true;
+        if (this.summaryUI) this.summaryUI.showSummary(this._lastSummary);
+        this.refreshButtons();
+        print("[SteadyTrace] summary: " + this._lastSummary.totalSeconds + " s, parts=" + this._lastSummary.partsCompleted
+            + ", assignments=" + this._lastSummary.assignmentsCompleted + ", showMe=" + this._lastSummary.showMeCount);
+    }
+
+    private hideSummaryCard(): void {
+        if (!this._summaryVisible) return;
+        this._summaryVisible = false;
+        if (this.summaryUI) this.summaryUI.hideSummary();
+        print("[SteadyTrace] summary hidden");
+    }
+
+    private applyWidth(): void {
+        if (!this.session) return;
+        const w = this.session.width;
+        this.guideRenderer.setWidth(w);
+        if (this.controlsStripUI) this.controlsStripUI.setWidth(w);
+        print("[SteadyTrace] width -> " + w + " (" + this.guideRenderer.lineWidthCm + " cm)");
+    }
+
+    private refreshButtons(): void {
+        if (!this.session || !this.tableControlsUI) return;
+        const ready = this.session.phase === "ready";
+        this.tableControlsUI.setNextEnabled(ready);
+        this.tableControlsUI.setBackEnabled(ready && !this.session.isImage && this.session.partIndex > 0);
+        this.tableControlsUI.setShowMeEnabled(ready && !this.session.isImage && this.session.partCount > 0);
+    }
+
+    private pushQueueLabels(): void {
+        if (!this.session || !this.controlsStripUI) return;
+        const labels: string[] = [];
+        for (let i = 0; i < this.session.assignmentCount; i++) labels.push("" + (i + 1));
+        this.controlsStripUI.setAssignmentLabels(labels);
+    }
+
+    private showBanner(text: string, seconds: number): void {
+        this._bannerText = text;
+        this._bannerVisible = true;
+        if (this.statusUI) this.statusUI.showBanner(text);
+        this.cancelTimers("banner");
+        this.schedule("banner", seconds, () => this.hideBanner());
+        print("[SteadyTrace] banner: " + text);
+    }
+
+    private hideBanner(): void {
+        this.cancelTimers("banner");
+        if (!this._bannerVisible) return;
+        this._bannerVisible = false;
+        if (this.statusUI) this.statusUI.hideBanner();
+    }
+
+    private setOffline(reason: string): void {
+        this._syncStatus = "offline";
+        if (this.controlsStripUI) {
+            this.controlsStripUI.setSyncBusy(false);
+            this.controlsStripUI.setSyncStatus(OFFLINE_NOTE, true);
+        }
+        print("[SteadyTrace] sync offline (" + reason + ") — using local series");
+    }
+
+    private reportCompletion(assignmentId: string): void {
+        const cloud = this.cloudSync;
+        if (!cloud || !this.session || !assignmentId) return;
+        try {
+            if (!cloud.isConfigured) return;
+            cloud.reportCompletion({
+                assignmentId: assignmentId,
+                status: "completed",
+                reps: this.session.repCount,
+                durationSeconds: Math.round(this.session.elapsedSeconds(getTime())),
+                completedAt: new Date().toISOString(),
+            }).then((ok: boolean) => {
+                print("[SteadyTrace] sync: completion " + assignmentId + (ok ? " saved" : " not saved"));
+            }).catch(() => { /* Layer 2 never breaks Layer 1 */ });
+        } catch (e) {
+            print("[SteadyTrace] sync: report failed " + e);
+        }
+    }
+
+    private playClick(): void {
+        if (this.audio) this.audio.playClick();
+    }
+
+    private playComplete(): void {
+        if (this.audio) this.audio.playComplete();
+    }
+
+    // Small tag-based scheduler driven by UpdateEvent (cancellable, deterministic).
+    private schedule(tag: string, delaySec: number, fn: () => void): void {
+        this.timers.push({ tag: tag, at: getTime() + Math.max(0, delaySec), fn: fn });
+    }
+
+    private cancelTimers(tag: string): void {
+        this.timers = this.timers.filter((t: PendingTimer) => t.tag !== tag);
+    }
+
+    private tickTimers(): void {
+        if (this.timers.length === 0) return;
+        const now = getTime();
+        const due = this.timers.filter((t: PendingTimer) => t.at <= now);
+        if (due.length === 0) return;
+        this.timers = this.timers.filter((t: PendingTimer) => t.at > now);
+        for (const t of due) {
+            try {
+                t.fn();
+            } catch (e) {
+                print("[SteadyTrace] timer '" + t.tag + "' failed: " + e);
+            }
+        }
+    }
+}

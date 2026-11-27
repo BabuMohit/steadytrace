@@ -1,0 +1,68 @@
+- !<AssetImportMetadata/3f8218d2-dc72-4d45-a521-0d9a838cfb3e>
+  ImportedAssetIds:
+    TypeScriptAsset: !<reference> c50c3a47-97e0-4c78-a89a-d55b5f33576f
+  ImporterName: TypeScriptAssetImporter
+  PrimaryAsset: !<reference> c50c3a47-97e0-4c78-a89a-d55b5f33576f
+  PackageType: NotAPackage
+  LegacyPackagePolicy: ~
+  ExtraData:
+    {}
+  AssetDataMap:
+    TypeScriptAsset: !<own> c83ccfc4-62c0-4314-b429-1ff62b50c9ad
+  DependentFiles:
+    []
+  ImporterSettings: !<AssetImporterSettings>
+    {}
+  CompressionSettings: !<own> 00000000-0000-0000-0000-000000000000
+- !<TypeScriptAssetData/c83ccfc4-62c0-4314-b429-1ff62b50c9ad>
+  SvgIcon: ""
+  SetupScript:
+    code: ""
+  Description: ""
+  VersionMajor: 0
+  VersionMinor: 0
+  VersionPatch: 0
+  VersionPrerelease: ""
+  UpdateOrder: 0
+  RunInEditor: false
+  ComponentUid: 588c5bfb-efd7-4aa0-bfed-30261f4a4e36
+  ExportUid: 00000000-0000-0000-0000-000000000000
+  PackagePolicy: CanBeUnpacked
+  ScriptInputsHidden:
+    assignmentsTable: false
+    internetModule: false
+    patientCode: false
+    remoteMediaModule: false
+    requestTimeoutSec: false
+    sessionsTable: false
+    supabaseAnonKey: false
+    supabaseUrl: false
+  ScriptTypesHidden:
+    {}
+  ReadMe: !<reference> 00000000-0000-0000-0000-000000000000
+  DeclarationFile: !<reference> 00000000-0000-0000-0000-000000000000
+  Tags:
+    []
+  Attachments:
+    []
+  DefaultScriptInputs:
+    - patientCode: ""
+      supabaseUrl: ""
+      supabaseAnonKey: ""
+      assignmentsTable: assignments
+      sessionsTable: sessions
+      requestTimeoutSec: !<float> 6.000000
+      internetModule: !<reference.InternetModule> 00000000-0000-0000-0000-000000000000
+      remoteMediaModule: !<reference.RemoteMediaModule> 00000000-0000-0000-0000-000000000000
+  ScriptTypes:
+    -
+      {}
+  InputLines:
+    - // @input string patientCode
+    - // @input string supabaseUrl
+    - // @input string supabaseAnonKey
+    - '// @input string assignmentsTable = "assignments"'
+    - '// @input string sessionsTable = "sessions"'
+    - // @input float requestTimeoutSec = 6
+    - // @input Asset.InternetModule internetModule
+    - // @input Asset.RemoteMediaModule remoteMediaModule

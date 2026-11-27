@@ -19,3 +19,11 @@ Support/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# Added by Lens Studio (LEAF plugin)
+leaf_plugin_settings.json
+
+# Build scratch
+tempAssetGen/
+.virtual-scene.json
+.clad/
