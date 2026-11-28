@@ -183,13 +183,13 @@ export class SteadyTraceMain extends BaseScriptComponent {
         const rootT = this.getSceneObject().getTransform();
         rootT.setLocalPosition(vec3.zero());
         rootT.setLocalRotation(quat.quatIdentity());
-        const names = [ROOTS.table, ROOTS.sheet, ROOTS.chair];
+        const names = [ROOTS.table, ROOTS.sheet, ROOTS.chair, ROOTS.deskMat];
         const visit = (o: SceneObject) => {
             if (names.indexOf(o.name) >= 0) o.enabled = false;
             for (let i = 0; i < o.getChildrenCount(); i++) visit(o.getChild(i));
         };
         for (let i = 0; i < global.scene.getRootObjectsCount(); i++) visit(global.scene.getRootObject(i));
-        print("[SteadyTrace] on device — layout anchored to the wearer; stand-in table, sheet and chair hidden");
+        print("[SteadyTrace] on device — layout anchored to the wearer; stand-in table, desk mat, sheet and chair hidden");
     }
 
     private subscribeUI(): void {

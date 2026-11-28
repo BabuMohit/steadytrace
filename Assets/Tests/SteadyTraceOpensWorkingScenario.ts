@@ -35,7 +35,7 @@ export class SteadyTraceOpensWorkingScenario extends Scenario {
     const col = childColor(main, "GuideRibbon_0")
     tlog("GuideRibbon_0 color=" + (col ? col.toString() : "null"))
     expect(col !== null).toBe(true)
-    // activeColor default (0.133, 0.898, 1.0): cyan = low red, high green+blue.
+    // activeColor default #00F0FF (0, 0.941, 1.0): cyan = low red, high green+blue.
     expect(col.x < 0.3 && col.y > 0.8 && col.z > 0.9).toBe(true)
     expect(col.w).toBeGreaterThan(0.95)
     const r1 = guideChild(main, "GuideRibbon_1")

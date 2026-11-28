@@ -13,6 +13,7 @@ export const ROOTS = {
     table: "TableStandIn",
     sheet: "A4SheetStandIn",
     chair: "ChairStandIn",
+    deskMat: "DeskMatStandIn",
     guide: "GuideRoot",
     back: "TableControls_Back",
     next: "TableControls_Next",

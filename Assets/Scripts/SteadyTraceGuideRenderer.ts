@@ -46,9 +46,9 @@ export class SteadyTraceGuideRenderer extends BaseScriptComponent {
     @input dotMaterial: Material;
     @input mandalaMaterial: Material;
     @input @allowUndefined mandalaTexture: Texture;
-    @input @widget(new ColorWidget()) activeColor: vec4 = new vec4(0.133, 0.898, 1.0, 1.0);
+    @input @widget(new ColorWidget()) activeColor: vec4 = new vec4(0.0, 0.941, 1.0, 1.0); // #00F0FF unlit cyan
     @input @widget(new ColorWidget()) doneColor: vec4 = new vec4(0.604, 0.639, 0.678, 0.45);
-    @input @widget(new ColorWidget()) dotColor: vec4 = new vec4(0.902, 0.992, 1.0, 1.0);
+    @input @widget(new ColorWidget()) dotColor: vec4 = new vec4(0.0, 0.941, 1.0, 1.0); // #00F0FF unlit cyan
     @input widthsCm: vec3 = new vec3(0.6, 0.35, 0.18);
     @input fadeSeconds: number = 1.0;
     @input dimSeconds: number = 0.4;
