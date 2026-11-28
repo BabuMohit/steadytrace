@@ -16,6 +16,7 @@ import {ToggleGroup} from "UIKit.lspkg/Scripts/Components/Toggle/ToggleGroup"
 import {ToggleSelectedArgs} from "UIKit.lspkg/Scripts/Components/Toggle/BaseToggleGroup"
 import {TextAlignment} from "UIKit.lspkg/Scripts/Components/Content/ElementContent"
 import {GuideWidth} from "./SteadyTraceTypes"
+import {UI_CARD, UI_TEXT, styleTabletopButton, styleTabletopSlider} from "./SteadyTraceUIStyle"
 import {
   obj,
   flexRow,
@@ -36,9 +37,9 @@ import {
 } from "./UIKitHelpers"
 
 const VIEW_DISTANCE_CM = 55
-const CARD_BG = new vec4(0.16, 0.17, 0.18, 0.55)
-const TEXT_PRIMARY = new vec4(0.92, 0.95, 0.97, 1)
-const TEXT_HINT = new vec4(0.72, 0.76, 0.8, 1)
+const CARD_BG = UI_CARD // #1E222A tray
+const TEXT_PRIMARY = UI_TEXT // #F5F7FA
+const TEXT_HINT = UI_TEXT // #F5F7FA (was dim grey)
 /** Content lift over a RoundedRectangle card (doctrine: +0.1 cm). */
 const CARD_CONTENT_Z = 0.1
 
@@ -225,6 +226,7 @@ export class SteadyTraceControlsStripUI extends BaseScriptComponent {
         variant: {shape: "Rectangle", style: "Ghost"}
       })
       built.button.getSceneObject().name = "Assignment" + (i + 1)
+      styleTabletopButton(built.button, built.content)
       built.content.textSize = roleSize("Button", VIEW_DISTANCE_CM)
       built.button.setIsToggleable(true) // pre-init: configure, no conversion warning
       built.button.isOn = i === this.selectedAssignment
@@ -265,6 +267,7 @@ export class SteadyTraceControlsStripUI extends BaseScriptComponent {
     const sliderObj = obj(left, "OpacitySlider")
     const slider = sliderObj.createComponent(Slider.getTypeName()) as Slider
     slider.size = new vec3(6.4, 1.2, 1)
+    styleTabletopSlider(slider)
     const sliderItem = sliderObj.createComponent(FlexItem.getTypeName()) as FlexItem
     sliderItem.overrideWidth = 6.4
     sliderItem.overrideHeight = 1.2
@@ -302,6 +305,7 @@ export class SteadyTraceControlsStripUI extends BaseScriptComponent {
         padX: 0.15
       })
       built.button.getSceneObject().name = WIDTH_NAMES[i]
+      styleTabletopButton(built.button, built.content)
       built.content.textSize = roleSize("Button", VIEW_DISTANCE_CM)
       built.button.setIsToggleable(true)
       built.button.isOn = WIDTHS[i] === this.width
@@ -339,6 +343,7 @@ export class SteadyTraceControlsStripUI extends BaseScriptComponent {
         padX: 0.15
       })
       built.button.getSceneObject().name = "SyncButton"
+      styleTabletopButton(built.button, built.content)
       built.content.textSize = roleSize("Button", VIEW_DISTANCE_CM)
       if (this.syncIcon) built.content.leadingIconSize = 0.9
       this.syncButton = built.button

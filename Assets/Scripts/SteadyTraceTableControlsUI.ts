@@ -9,6 +9,7 @@
 import Event, {PublicApi} from "InteractionKit.lspkg/Utils/Event"
 import {CanvasController} from "UIKit.lspkg/Scripts/Utility/CanvasController"
 import {IconLayout, TextAlignment} from "UIKit.lspkg/Scripts/Components/Content/ElementContent"
+import {UI_CARD, UI_TEXT, styleTabletopButton} from "./SteadyTraceUIStyle"
 import {
   addButton,
   addContentToElement,
@@ -46,9 +47,9 @@ const HINT_PAD_X_CM = 0.5
 const HINT_GAP_CM = 0.3
 
 const DEFAULT_HINT = "Say: Next · Back · Show me · Thicker · Fade"
-const HINT_COLOR = new vec4(0.72, 0.76, 0.8, 1)
-const HINT_COLOR_DIM = new vec4(0.46, 0.49, 0.52, 0.8)
-const HINT_CARD_COLOR = new vec4(0.16, 0.17, 0.18, 0.55)
+const HINT_COLOR = UI_TEXT // #F5F7FA
+const HINT_COLOR_DIM = new vec4(0.961, 0.969, 0.98, 0.6) // voice unavailable: same off-white, dimmed
+const HINT_CARD_COLOR = UI_CARD // #1E222A
 const CARD_TEXT_LIFT_CM = 0.1
 
 // Primary = subtly filled, so the big table buttons read as targets at rest (audit: Secondary looked like empty outlines).
@@ -234,6 +235,7 @@ export class SteadyTraceTableControlsUI extends BaseScriptComponent {
       leadingIcon: icon
     })
     result.button.getSceneObject().name = stableName
+    styleTabletopButton(result.button, result.content)
     // Square face: icon stacked above the label; size text for the 45 cm viewing distance.
     result.content.textSize = roleSize("Button", BUTTON_DIST_CM)
     if (icon) {

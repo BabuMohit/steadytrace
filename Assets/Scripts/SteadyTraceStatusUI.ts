@@ -23,7 +23,8 @@ const BANNER_SIZE = new vec2(15, 3)
 const BANNER_VIEW_CM = 55
 const BANNER_ROLE: TextRole = "Headline2"
 
-const HINT_GREY = new vec4(0.72, 0.76, 0.8, 1)
+/** Parts counter: crisp off-white #F5F7FA (was dim grey) for legibility at ~50 cm. */
+const REP_TEXT = new vec4(0.961, 0.969, 0.98, 1)
 const SOFT_WHITE = new vec4(0.92, 0.95, 0.97, 1)
 const BANNER_CARD_COLOR = new vec4(0.16, 0.17, 0.18, 0.5)
 
@@ -94,7 +95,7 @@ export class SteadyTraceStatusUI extends BaseScriptComponent {
   private buildRepCounter(root: SceneObject): void {
     new CanvasController(root).ensure(REP_SIZE)
     // No backing: the raw Text sits directly in the root's plane (dynamicText lifts it +Z).
-    const t = dynamicText(root, "Parts: 0", REP_ROLE, REP_SIZE.x, REP_SIZE.y, HINT_GREY)
+    const t = dynamicText(root, "Parts: 0", REP_ROLE, REP_SIZE.x, REP_SIZE.y, REP_TEXT)
     applyTextRole(t, REP_ROLE, REP_VIEW_CM)
     t.getSceneObject().name = "RepCounterText"
     this.repText = t
