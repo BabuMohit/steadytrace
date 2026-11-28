@@ -83,7 +83,8 @@ export class SteadyTraceSwitcherScenario extends Scenario {
     // Opacity slider (real UI drag) changes the Mandala.
     const slider = ui.findButton("OpacitySlider")
     const dir = op0 > 0.6 ? -0.1 : 0.1
-    await ui.drag(slider, new vec3(dir, 0, 0), 600)
+    // Long enough that a slower preview frame rate still moves the knob well past the 5% threshold.
+    await ui.drag(slider, new vec3(dir, 0, 0), 1800)
     await sleep(600)
     const op1 = main.guideOpacity
     tlog("mandala opacity after slider drag " + op0 + " -> " + op1 + " label=" + textOf("OpacityLabel"))

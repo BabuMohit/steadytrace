@@ -72,7 +72,7 @@ export class SteadyTraceControlsScenario extends Scenario {
     const op0 = main.guideOpacity
     const slider = ui.findButton("OpacitySlider")
     tlog("opacity before drag=" + op0 + " label=" + textOf("OpacityLabel"))
-    await ui.drag(slider, new vec3(-0.1, 0, 0), 600)
+    await ui.drag(slider, new vec3(-0.1, 0, 0), 1800)
     await sleep(600)
     const op1 = main.guideOpacity
     tlog("opacity after slider drag=" + op1 + " rendered=" + main.renderedOpacity + " label=" + textOf("OpacityLabel"))

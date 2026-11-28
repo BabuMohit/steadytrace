@@ -161,9 +161,16 @@ export class SteadyTraceMain extends BaseScriptComponent {
     }
 
     /**
-     * The virtual table + A4 sheet are preview stand-ins for the real ones. On the additive
-     * Specs display they would glow over the real paper and outshine the cyan guide, so they
-     * only render in the Lens Studio preview.
+     * Preview vs device layout.
+     *
+     * In the Lens Studio preview, SteadyTraceRoot is authored at a spot in the Interactive
+     * Preview room (table standing on the floor, chair in front). Children are laid out relative
+     * to a seated wearer's eyes at the root origin, facing the root's -Z.
+     *
+     * On Specs the room is unknown, so the root is reset to the tracking origin (the wearer's
+     * head at Lens start): the sheet opens right in front of them. The virtual table, sheet and
+     * chair are preview stand-ins; on the additive display they would glow over the real paper
+     * and outshine the cyan guide, so they are hidden on device.
      */
     private hideStandInsOnDevice(): void {
         let isEditor = true;
@@ -173,13 +180,16 @@ export class SteadyTraceMain extends BaseScriptComponent {
             isEditor = true;
         }
         if (isEditor) return;
-        const names = [ROOTS.table, ROOTS.sheet];
+        const rootT = this.getSceneObject().getTransform();
+        rootT.setLocalPosition(vec3.zero());
+        rootT.setLocalRotation(quat.quatIdentity());
+        const names = [ROOTS.table, ROOTS.sheet, ROOTS.chair];
         const visit = (o: SceneObject) => {
             if (names.indexOf(o.name) >= 0) o.enabled = false;
             for (let i = 0; i < o.getChildrenCount(); i++) visit(o.getChild(i));
         };
         for (let i = 0; i < global.scene.getRootObjectsCount(); i++) visit(global.scene.getRootObject(i));
-        print("[SteadyTrace] on device — stand-in table and sheet hidden");
+        print("[SteadyTrace] on device — layout anchored to the wearer; stand-in table, sheet and chair hidden");
     }
 
     private subscribeUI(): void {

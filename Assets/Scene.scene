@@ -8,7 +8,7 @@
     - !<own> 1f14bc9b-8ffa-4bcc-a4b6-12ac244a3871
     - !<own> ede338d6-4466-4d2d-9ab8-198088645c12
     - !<own> d7790003-78a7-4fe6-881a-fdf72e690b7c
-    - !<own> 61831159-32cc-40c3-9337-ae9618a55c7a
+    - !<own> 8478fd73-fe18-4bfa-a218-92eb2a3ffa56
   layers: !<Layers/267ee9a7-aff2-4f9d-9a49-f71214747d03>
     userLayers:
       - id: 1
@@ -557,7 +557,7 @@
   Enabled: true
   Layers: 1
   LocalTransform: !<TransformEntity>
-    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Position: {x: -152.399994, y: -77.500000, z: -385.442719}
     Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
     Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
     HasSegmentScaleCompensation: false
@@ -914,22 +914,6 @@
   ScriptTypes:
     "":
       {}
-- !<ScriptComponent/3847d824-6b8b-4960-b491-b1ab38ad48ba>
-  PrefabRemaps:
-    []
-  Name: MessagingBridge
-  Enabled: true
-  ScriptAsset: !<reference> 9aa407db-2872-4afc-a162-cf7faf2a0f29
-  ScriptInputsDefault:
-    {}
-  ScriptTypesDefault:
-    {}
-  ScriptInputs:
-    "":
-      {}
-  ScriptTypes:
-    "":
-      {}
 - !<SceneObject/38562bff-09c5-4232-bff1-7ea62a1e7ec5>
   PrefabRemaps:
     []
@@ -1079,6 +1063,7 @@
   Children:
     - !<own> 18450371-704b-4d7a-9c9f-d051b058f180
     - !<own> ccac6689-3dcf-439b-9a46-af6fa489c323
+    - !<own> a10afb24-678a-4c7e-a6ae-b33645843576
   Components:
     []
 - !<SceneObject/44097eaf-01da-45fb-8973-3bd8172618de>
@@ -1184,6 +1169,25 @@
     HasSegmentScaleCompensation: false
   Children:
     - !<own> 46b79537-a269-46f1-9483-500d7a4170d6
+  Components:
+    []
+- !<SceneObject/54efbe25-9102-4f7d-a107-e26a1451b970>
+  PrefabRemaps:
+    - 54efbe25-9102-4f7d-a107-e26a1451b970: 54c603eb-a7b5-4121-4853-841029a781d3
+    - a7d3dd32-ca49-42ce-ae96-49d3705aca5d: 2c893176-de1f-4b93-62f5-5acf9f387b8d
+    - aaac9c04-d3ca-45e3-bd5d-2dc51c685fbd: 934482c7-3da6-4823-70fa-da1502f81dcf
+    - bde5875b-a4ac-4b1d-9b62-d345c6a2fb71: d4b69b5f-8d2a-410b-510d-40c222381664
+    - e177522f-1774-4d54-95dc-9267ad5a1367: 07c06167-427c-4199-499d-d3856cd8b165
+  Name: ChairMesh
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 100.000000, y: 100.000000, z: 100.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    - !<own> a7d3dd32-ca49-42ce-ae96-49d3705aca5d
   Components:
     []
 - !<SceneObject/58ef319f-850e-40dd-8295-e6dc36ab4854>
@@ -1301,21 +1305,6 @@
     - !<own> 73fa87c6-9cfe-4cad-819c-1087584cc8bf
   Components:
     []
-- !<SceneObject/61831159-32cc-40c3-9337-ae9618a55c7a>
-  PrefabRemaps:
-    []
-  Name: LEAF Plugin Bridge
-  Enabled: true
-  Layers: 1
-  LocalTransform: !<TransformEntity>
-    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
-    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
-    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
-    HasSegmentScaleCompensation: false
-  Children:
-    []
-  Components:
-    - !<own> 3847d824-6b8b-4960-b491-b1ab38ad48ba
 - !<ScriptComponent/62967490-d66e-4479-8829-e5c9da5b5b57>
   PrefabRemaps:
     []
@@ -1783,6 +1772,21 @@
     - !<own> 08e3cc22-f2e1-49fb-9ddc-145fe6547ce3
   Components:
     []
+- !<SceneObject/8478fd73-fe18-4bfa-a218-92eb2a3ffa56>
+  PrefabRemaps:
+    []
+  Name: LEAF Plugin Bridge
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    - !<own> af21955f-7a94-4cba-abe5-88212140eac1
 - !<SceneObject/859e1ef3-3021-4825-8626-f1dc323b9252>
   PrefabRemaps:
     []
@@ -2056,6 +2060,21 @@
     - !<own> 46ea93d6-d161-4453-9064-6ac11e1d6523
   Components:
     []
+- !<SceneObject/a10afb24-678a-4c7e-a6ae-b33645843576>
+  PrefabRemaps:
+    []
+  Name: ChairStandIn
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: -7.400000, y: -102.500000, z: 40.099998}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    - !<own> 54efbe25-9102-4f7d-a107-e26a1451b970
+  Components:
+    []
 - !<SceneObject/a4b1ce71-4840-4493-bc52-58f3c13933e1>
   PrefabRemaps:
     []
@@ -2135,6 +2154,21 @@
     - !<own> b22d97e6-4c06-4135-af29-d26adb2b9d86
   Components:
     []
+- !<SceneObject/a7d3dd32-ca49-42ce-ae96-49d3705aca5d>
+  PrefabRemaps:
+    []
+  Name: Scenes
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    - !<own> e177522f-1774-4d54-95dc-9267ad5a1367
+  Components:
+    []
 - !<SceneObject/a7da4af4-3d84-4acd-a31e-920a56b4c5c8>
   PrefabRemaps:
     []
@@ -2180,6 +2214,21 @@
     []
   Components:
     - !<own> 11c4bb09-7c38-4023-9802-74f9f28709a9
+- !<SceneObject/aaac9c04-d3ca-45e3-bd5d-2dc51c685fbd>
+  PrefabRemaps:
+    []
+  Name: Chair
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    - !<own> bde5875b-a4ac-4b1d-9b62-d345c6a2fb71
 - !<SceneObject/abfa4c71-3560-46f0-9471-90e212f21185>
   PrefabRemaps:
     []
@@ -2213,6 +2262,22 @@
       opacityIcon: !<reference.Texture> a89c5a20-31da-4387-bd6c-eafecdb10ff9
       lineWeightIcon: !<reference.Texture> 25a758d7-be4f-4705-87a9-5cbf7a952ec4
       syncIcon: !<reference.Texture> 57435902-f105-4270-a8af-996dfbcece4d
+  ScriptTypes:
+    "":
+      {}
+- !<ScriptComponent/af21955f-7a94-4cba-abe5-88212140eac1>
+  PrefabRemaps:
+    []
+  Name: MessagingBridge
+  Enabled: true
+  ScriptAsset: !<reference> 9aa407db-2872-4afc-a162-cf7faf2a0f29
+  ScriptInputsDefault:
+    {}
+  ScriptTypesDefault:
+    {}
+  ScriptInputs:
+    "":
+      {}
   ScriptTypes:
     "":
       {}
@@ -2381,6 +2446,26 @@
     - !<own> fe93d992-1114-4f1f-8bef-0a0bbd75747d
   Components:
     []
+- !<RenderMeshVisual/bde5875b-a4ac-4b1d-9b62-d345c6a2fb71>
+  PrefabRemaps:
+    []
+  Name: Chair
+  Enabled: true
+  RenderOrder: 0
+  StretchMode: Stretch
+  VerticalAlignment: Center
+  HorizontalAlignment: Center
+  MeshShadowMode: None
+  ShadowColor: {x: 1.000000, y: 1.000000, z: 1.000000, w: 1.000000}
+  ShadowDensity: 1.000000
+  Materials:
+    - !<reference> 65fb5cd8-10fc-433a-a6d7-b386f42d4050
+  Mesh: !<reference> 05875d0d-ae63-4792-bbd8-74d4b1f2ed79
+  Skin: !<reference> 00000000-0000-0000-0000-000000000000
+  BlendShapesEnabled: true
+  BlendNormals: false
+  BlendShapes:
+    {}
 - !<SceneObject/bf2095b6-c6f8-48c8-b840-e0a6cec0dc99>
   PrefabRemaps:
     []
@@ -2774,6 +2859,21 @@
   BlendNormals: false
   BlendShapes:
     {}
+- !<SceneObject/e177522f-1774-4d54-95dc-9267ad5a1367>
+  PrefabRemaps:
+    []
+  Name: Scene0
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    - !<own> aaac9c04-d3ca-45e3-bd5d-2dc51c685fbd
+  Components:
+    []
 - !<SceneObject/e2ba526d-75d1-466b-86a5-9cd7c42dca84>
   PrefabRemaps:
     []

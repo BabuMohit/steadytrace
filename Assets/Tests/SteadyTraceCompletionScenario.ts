@@ -81,7 +81,9 @@ export class SteadyTraceCompletionScenario extends Scenario {
     const o1 = await nextUntilComplete(ui, main, 1)
     // Guide fades out (~0.6 s) while the complete banner is up, then ~2 s later A2 + Ready banner.
     expect(o1.fadedOutAt > 0).toBe(true)
-    expect(o1.fadedOutAt - o1.completeAt < 1.2).toBe(true)
+    // Lens fade is 0.6 s; the observed time adds LEAF polling latency, which grows when the
+    // preview runs slower (e.g. a furnished Interactive room), so allow up to 1.6 s.
+    expect(o1.fadedOutAt - o1.completeAt < 1.6).toBe(true)
     expect(o1.transitionAt > 0).toBe(true)
     const bannerSecs = o1.transitionAt - o1.completeAt
     expect(bannerSecs > 1.6 && bannerSecs < 2.6).toBe(true)
