@@ -53,6 +53,13 @@ export interface Assignment {
     guide_width: GuideWidth;
     default_opacity: number;
     parts: GuidePart[];
+    /**
+     * Optional. true = each part is a SEPARATE image, so the patient starts every part on a fresh sheet.
+     * false / absent (default) = the parts build up ONE drawing step by step (spiral turns, bird outline ->
+     * shapes -> details, sweep rows on one page), so the patient's work stays on the page between parts.
+     * Used by the preview demo pen to decide when to clear its ink.
+     */
+    fresh_sheet_each_part?: boolean;
 }
 
 /** Data shown on the Session Summary card (after Assignment 4 only). */

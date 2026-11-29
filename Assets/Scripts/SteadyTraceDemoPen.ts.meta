@@ -1,0 +1,62 @@
+- !<AssetImportMetadata/e9ad5034-876c-4c3d-8331-3a2fc650ddaf>
+  ImportedAssetIds:
+    TypeScriptAsset: !<reference> 1c9da861-7a7d-48b4-b85e-45c127a3fabb
+  ImporterName: TypeScriptAssetImporter
+  PrimaryAsset: !<reference> 1c9da861-7a7d-48b4-b85e-45c127a3fabb
+  PackageType: NotAPackage
+  LegacyPackagePolicy: ~
+  ExtraData:
+    {}
+  AssetDataMap:
+    TypeScriptAsset: !<own> 79c1a9a9-7e3b-43bc-a782-15373671ae92
+  DependentFiles:
+    []
+  ImporterSettings: !<AssetImporterSettings>
+    {}
+  CompressionSettings: !<own> 00000000-0000-0000-0000-000000000000
+- !<TypeScriptAssetData/79c1a9a9-7e3b-43bc-a782-15373671ae92>
+  SvgIcon: ""
+  SetupScript:
+    code: ""
+  Description: ""
+  VersionMajor: 0
+  VersionMinor: 0
+  VersionPatch: 0
+  VersionPrerelease: ""
+  UpdateOrder: 0
+  RunInEditor: false
+  ComponentUid: 7f948bca-96d7-4438-811c-5b9a55fb21ee
+  ExportUid: 00000000-0000-0000-0000-000000000000
+  PackagePolicy: CanBeUnpacked
+  ScriptInputsHidden:
+    enabledInPreview: false
+    inkMaterial: false
+    main: false
+    paperFrame: false
+    penMaterial: false
+    skinMaterial: false
+  ScriptTypesHidden:
+    {}
+  ReadMe: !<reference> 00000000-0000-0000-0000-000000000000
+  DeclarationFile: !<reference> 00000000-0000-0000-0000-000000000000
+  Tags:
+    []
+  Attachments:
+    []
+  DefaultScriptInputs:
+    - main: !<MappingBased.AssignableType_1> 00000000-0000-0000-0000-000000000000
+      paperFrame: !<reference.SceneObject> 00000000-0000-0000-0000-000000000000
+      inkMaterial: !<reference.Material> 00000000-0000-0000-0000-000000000000
+      penMaterial: !<reference.Material> 00000000-0000-0000-0000-000000000000
+      skinMaterial: !<reference.Material> 00000000-0000-0000-0000-000000000000
+      enabledInPreview: true
+  ScriptTypes:
+    -
+      {}
+  InputLines:
+    - '// @input AssignableType_1 main {"hint":"SteadyTraceMain (to clear the ink when a new assignment starts)"}'
+    - "// @input SceneObject paperFrame {\"hint\":\"GuideRoot — the paper's coordinate frame (sheet centre, 1 mm above the paper)\"}"
+    - '// @input Asset.Material inkMaterial {"hint":"Unlit transparent material to clone for ink (e.g. GuideLineMat)"}'
+    - // @input Asset.Material penMaterial
+    - // @input Asset.Material skinMaterial
+    - '// @input bool enabledInPreview = true {"hint":"Show the simulated hand + pen (demo). The ink works either way."}'

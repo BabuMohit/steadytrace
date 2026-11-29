@@ -568,6 +568,7 @@
     - !<own> f7c2d4d1-236b-4d8b-8d81-df5362ebac48
     - !<own> 9c415251-c9e3-4e3a-960e-72486c43bd49
     - !<own> e02d5d42-8e27-4d1c-9297-d94ea992603b
+    - !<own> d576a2ea-c665-4a0f-957d-3ca6606063c5
   Components:
     - !<own> f0c3fab2-25f5-47ae-b981-58081a31f052
 - !<RenderMeshVisual/1f969daa-5809-4500-b314-98d91ccba131>
@@ -2105,6 +2106,27 @@
     - !<own> 46ea93d6-d161-4453-9064-6ac11e1d6523
   Components:
     []
+- !<ScriptComponent/a06c6873-21e7-4bbf-bde9-ee6086dc10a3>
+  PrefabRemaps:
+    []
+  Name: SteadyTraceDemoPen
+  Enabled: true
+  ScriptAsset: !<reference> 1c9da861-7a7d-48b4-b85e-45c127a3fabb
+  ScriptInputsDefault:
+    enabledInPreview: true
+  ScriptTypesDefault:
+    {}
+  ScriptInputs:
+    "":
+      main: !<MappingBased.AssignableType_1> f0c3fab2-25f5-47ae-b981-58081a31f052
+      paperFrame: !<reference.SceneObject> f4096fe3-a89e-42f8-9b8e-e2ee2cbc4bb9
+      inkMaterial: !<reference.Material> 8a398f46-56cd-44f1-af6b-81820755f1d2
+      penMaterial: !<reference.Material> 36a3103f-b26f-44a0-b97c-fc9db7226945
+      skinMaterial: !<reference.Material> adc1ef4c-6571-4fc0-ab15-4354a7e87f4b
+      enabledInPreview: true
+  ScriptTypes:
+    "":
+      {}
 - !<SceneObject/a4b1ce71-4840-4493-bc52-58f3c13933e1>
   PrefabRemaps:
     []
@@ -2684,6 +2706,21 @@
     - !<own> 38562bff-09c5-4232-bff1-7ea62a1e7ec5
   Components:
     []
+- !<SceneObject/d576a2ea-c665-4a0f-957d-3ca6606063c5>
+  PrefabRemaps:
+    []
+  Name: DemoPen (preview only)
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    - !<own> a06c6873-21e7-4bbf-bde9-ee6086dc10a3
 - !<SceneObject/d5f63266-b1ce-419f-847b-3c9f347b3ee2>
   PrefabRemaps:
     []

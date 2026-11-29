@@ -6,6 +6,7 @@ import {SteadyTracePartNavScenario} from "./SteadyTracePartNavScenario"
 import {SteadyTraceCompletionScenario} from "./SteadyTraceCompletionScenario"
 import {SteadyTraceSwitcherScenario} from "./SteadyTraceSwitcherScenario"
 import {SteadyTraceVoiceScenario} from "./SteadyTraceVoiceScenario"
+import {SteadyTraceDemoPenScenario} from "./SteadyTraceDemoPenScenario"
 
 @component
 export class LeafIndex extends BaseScriptComponent {
@@ -17,5 +18,6 @@ export class LeafIndex extends BaseScriptComponent {
     {id: "c4-completion-summary-restart", typename: SteadyTraceCompletionScenario.getTypeName()},
     {id: "c5-switcher-mandala", typename: SteadyTraceSwitcherScenario.getTypeName()},
     {id: "c6-voice-commands", typename: SteadyTraceVoiceScenario.getTypeName()},
+    {id: "c7-demo-pen", typename: SteadyTraceDemoPenScenario.getTypeName()},
   ]
 }

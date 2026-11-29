@@ -230,16 +230,19 @@ export function buildTodaysSeries(): Assignment[] {
             id: "a1-spiral", title: "Guided Archimedes Spiral", step_order: 1, is_active: true,
             template_type: "parts", custom_image_url: "", guide_width: "wide", default_opacity: 1.0,
             parts: buildSpiralParts(),
+            fresh_sheet_each_part: false, // inner turns -> outer turns: one spiral built outward
         },
         {
             id: "a2-sweep", title: "Trail Path Sweep", step_order: 2, is_active: true,
             template_type: "parts", custom_image_url: "", guide_width: "medium", default_opacity: 1.0,
             parts: buildSweepParts(),
+            fresh_sheet_each_part: false, // three non-overlapping rows on one page, like writing lines
         },
         {
             id: "a3-bird", title: "Bird Line Art & Signature", step_order: 3, is_active: true,
             template_type: "parts", custom_image_url: "", guide_width: "medium", default_opacity: 1.0,
             parts: buildBirdParts(),
+            fresh_sheet_each_part: false, // outline -> main shapes -> details -> baseline: one picture
         },
         {
             id: "a4-mandala", title: "Calm Mandala", step_order: 4, is_active: true,
@@ -363,6 +366,7 @@ function normalizeRow(row: any): Assignment | null {
         guide_width: width,
         default_opacity: opacity,
         parts: parts,
+        fresh_sheet_each_part: row.fresh_sheet_each_part === true,
     };
 }
 

@@ -110,6 +110,7 @@ export class SteadyTraceMain extends BaseScriptComponent {
     private _lastSummary: SessionSummaryData | null = null;
     private _syncStatus = "local";
     private _voiceAvailable = false;
+    private _assignmentEntries = 0;
 
     // ------------------------------------------------------------------ lifecycle
 
@@ -412,6 +413,11 @@ export class SteadyTraceMain extends BaseScriptComponent {
         const a = this.session ? this.session.assignment : null;
         return a ? a.title : "";
     }
+    /** true when the current assignment's parts are separate images (fresh sheet each part). */
+    get freshSheetEachPart(): boolean {
+        const a = this.session ? this.session.assignment : null;
+        return a ? a.fresh_sheet_each_part === true : false;
+    }
     get assignmentCount(): number { return this.session ? this.session.assignmentCount : 0; }
     get templateType(): TemplateType {
         const a = this.session ? this.session.assignment : null;
@@ -442,6 +448,8 @@ export class SteadyTraceMain extends BaseScriptComponent {
     get summaryData(): SessionSummaryData | null { return this._lastSummary; }
     get phase(): Phase { return this.session ? this.session.phase : "ready"; }
     get voiceAvailable(): boolean { return this._voiceAvailable; }
+    /** Increments every time an assignment is (re)entered — next assignment, switcher, restart, sync. */
+    get assignmentEntries(): number { return this._assignmentEntries; }
     /** Label of the last voice command that fired ("" if none). */
     get lastVoiceCommand(): string { return this.voice ? this.voice.lastCommand : ""; }
     /** Live partial transcripts received so far — > 0 proves the microphone audio is reaching ASR. */
@@ -491,6 +499,7 @@ export class SteadyTraceMain extends BaseScriptComponent {
             print("[SteadyTrace] queue is empty — nothing to show");
             return;
         }
+        this._assignmentEntries++;
         if (this.refsOk) {
             this.guideRenderer.loadAssignment(a, this.session.width, this.session.opacity);
             if (!this.session.isImage) {
