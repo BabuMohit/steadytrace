@@ -36,6 +36,9 @@ import {
     readyBanner,
 } from "./SteadyTraceSceneContracts";
 
+/** How long the cyan "Heard: X" voice confirmation stays in the hint pill. */
+const HEARD_FLASH_SECONDS = 1.5;
+
 interface PendingTimer {
     tag: string;
     at: number;
@@ -197,6 +200,7 @@ export class SteadyTraceMain extends BaseScriptComponent {
             this.tableControlsUI.onNext.add(() => this.next());
             this.tableControlsUI.onBack.add(() => this.back());
             this.tableControlsUI.onShowMe.add(() => this.showMe());
+            this.tableControlsUI.onMic.add(() => this.restartVoice());
         }
         if (this.controlsStripUI) {
             this.controlsStripUI.onSelectAssignment.add((i: number) => this.selectAssignment(i));
@@ -209,17 +213,36 @@ export class SteadyTraceMain extends BaseScriptComponent {
         }
     }
 
+    /** Voice → the same actions as the buttons, plus the cyan "Heard: X" confirmation flash. */
+    private makeVoice(): SteadyTraceVoice {
+        return new SteadyTraceVoice({
+            next: () => this.next(),
+            back: () => this.back(),
+            showMe: () => this.showMe(),
+            thicker: () => this.thicker(),
+            fade: () => this.fade(),
+            heard: (label: string) => {
+                if (this.tableControlsUI) this.tableControlsUI.flashHeard(label, HEARD_FLASH_SECONDS);
+            },
+            partial: (text: string) => {
+                if (this.tableControlsUI) this.tableControlsUI.showLiveTranscript(text);
+            },
+            unmatched: (text: string) => {
+                if (this.tableControlsUI) this.tableControlsUI.showVoiceInfo("Not a command: \"" + text + "\"");
+            },
+            unavailable: () => {
+                // ASR dropped out after starting (e.g. no internet / not signed in): stop advertising voice.
+                this._voiceAvailable = false;
+                if (this.tableControlsUI) this.tableControlsUI.setVoiceHint(VOICE_HINT_TEXT, false);
+            },
+        });
+    }
+
     private startVoice(): void {
         this._voiceAvailable = false;
         if (this.voiceEnabled) {
             try {
-                this.voice = new SteadyTraceVoice({
-                    next: () => this.next(),
-                    back: () => this.back(),
-                    showMe: () => this.showMe(),
-                    thicker: () => this.thicker(),
-                    fade: () => this.fade(),
-                });
+                this.voice = this.makeVoice();
                 this._voiceAvailable = this.voice.start();
             } catch (e) {
                 this._voiceAvailable = false;
@@ -419,6 +442,42 @@ export class SteadyTraceMain extends BaseScriptComponent {
     get summaryData(): SessionSummaryData | null { return this._lastSummary; }
     get phase(): Phase { return this.session ? this.session.phase : "ready"; }
     get voiceAvailable(): boolean { return this._voiceAvailable; }
+    /** Label of the last voice command that fired ("" if none). */
+    get lastVoiceCommand(): string { return this.voice ? this.voice.lastCommand : ""; }
+    /** Live partial transcripts received so far — > 0 proves the microphone audio is reaching ASR. */
+    get voicePartialCount(): number { return this.voice ? this.voice.partialCount : 0; }
+
+    /**
+     * Mic button: restart the listening session and confirm on the pill. Shows "Listening…" in cyan when
+     * ASR started, or a clear "Voice unavailable" note when it couldn't (signed out / offline / no mic).
+     */
+    restartVoice(): void {
+        let ok = false;
+        try {
+            if (!this.voice) this.voice = this.makeVoice();
+            ok = this.voice.restart();
+        } catch (e) {
+            ok = false;
+            print("[SteadyTrace] voice restart failed: " + e);
+        }
+        this._voiceAvailable = ok;
+        if (this.tableControlsUI) {
+            this.tableControlsUI.setVoiceHint(VOICE_HINT_TEXT, ok);
+            if (ok) this.tableControlsUI.showVoiceInfo("Listening… say Next", new vec4(0.0, 0.941, 1.0, 1), 2.5);
+            else this.tableControlsUI.showVoiceInfo("Voice unavailable — use the buttons", new vec4(0.961, 0.969, 0.98, 1), 3);
+        }
+        print("[SteadyTrace] voice: mic tapped -> listening=" + ok);
+    }
+
+    /**
+     * Test hook: feed a final transcript through the exact path live ASR uses (keyword match →
+     * "Heard: X" flash → button action). Returns true when a command fired. Works even when the
+     * microphone/ASR is unavailable, so LEAF can verify the voice mapping in any preview.
+     */
+    simulateVoice(text: string, isFinal: boolean = true): boolean {
+        if (!this.voice) this.voice = this.makeVoice();
+        return this.voice.handleTranscript(text, isFinal);
+    }
     get syncStatus(): string { return this._syncStatus; }
     get isStarted(): boolean { return this.started; }
 

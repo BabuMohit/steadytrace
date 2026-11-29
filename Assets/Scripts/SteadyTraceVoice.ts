@@ -8,9 +8,29 @@ export interface VoiceHandlers {
   showMe: () => void;
   thicker: () => void;
   fade: () => void;
+  /** Called with a display label ("Next", "Show me", ...) just before a recognized command runs. */
+  heard?: (label: string) => void;
+  /** Called once if ASR reports an error after starting (voice then stops being offered). */
+  unavailable?: (reason: string) => void;
+  /** Live (non-final) transcript while the user is speaking — lets the UI show the mic is hearing them. */
+  partial?: (text: string) => void;
+  /** A finished phrase that matched no command. */
+  unmatched?: (text: string) => void;
 }
 
+/** Throttle for logging live partial transcripts. */
+const PARTIAL_LOG_INTERVAL_S = 0.5;
+
 type VoiceCmd = "showMe" | "next" | "back" | "thicker" | "fade";
+
+/** What the confirmation flash shows for each command. */
+const LABELS: { [k in VoiceCmd]: string } = {
+  showMe: "Show me",
+  next: "Next",
+  back: "Back",
+  thicker: "Thicker",
+  fade: "Fade",
+};
 
 const COOLDOWN_S = 0.8;
 const SILENCE_UNTIL_TERMINATION_MS = 1000;
@@ -32,6 +52,9 @@ export class SteadyTraceVoice {
   private lastFireTime: number = -1000;
   private loggedError: boolean = false;
   private listening: boolean = false;
+  private _lastCommand: string = "";
+  private lastPartialLog: number = -1000;
+  private _partialCount: number = 0;
 
   constructor(handlers: VoiceHandlers) {
     this.handlers = handlers;
@@ -43,6 +66,29 @@ export class SteadyTraceVoice {
 
   get lastHeard(): string {
     return this._lastHeard;
+  }
+
+  /** Label of the last command that fired ("" if none yet). */
+  get lastCommand(): string {
+    return this._lastCommand;
+  }
+
+  /** How many live partial transcripts have arrived (proof the microphone is reaching ASR). */
+  get partialCount(): number {
+    return this._partialCount;
+  }
+
+  get isListening(): boolean {
+    return this.listening;
+  }
+
+  /** Stop and start a fresh transcription session (the mic button). Never throws. */
+  restart(): boolean {
+    this.stop();
+    this.loggedError = false;
+    this._available = false;
+    print("[SteadyTrace] voice: restarting listening session");
+    return this.start();
   }
 
   // Obtain the module and begin a continuous transcription session.
@@ -74,6 +120,7 @@ export class SteadyTraceVoice {
       this.asr.startTranscribing(options);
       this.listening = true;
       this._available = true;
+      print("[SteadyTrace] voice: listening (ASR session started)");
     } catch (err) {
       this.markUnavailable("" + err);
     }
@@ -97,7 +144,27 @@ export class SteadyTraceVoice {
 
   // Public so tests can inject transcripts. Returns true when a command fired.
   handleTranscript(text: string, isFinal: boolean): boolean {
-    if (!isFinal || text === null || text === undefined) {
+    if (text === null || text === undefined) {
+      return false;
+    }
+    if (!isFinal) {
+      const live = ("" + text).trim();
+      if (live.length === 0) {
+        return false;
+      }
+      this._partialCount++;
+      const t = getTime();
+      if (t - this.lastPartialLog >= PARTIAL_LOG_INTERVAL_S) {
+        this.lastPartialLog = t;
+        print("[SteadyTrace] voice: hearing '" + live + "'");
+      }
+      try {
+        if (this.handlers.partial) {
+          this.handlers.partial(live);
+        }
+      } catch (err) {
+        // never throw into the Lens
+      }
       return false;
     }
     const norm = ("" + text)
@@ -122,6 +189,14 @@ export class SteadyTraceVoice {
       }
     }
     if (cmd === null) {
+      print("[SteadyTrace] voice: heard '" + norm + "' (no command)");
+      try {
+        if (this.handlers.unmatched) {
+          this.handlers.unmatched(norm);
+        }
+      } catch (err) {
+        // never throw into the Lens
+      }
       return false;
     }
 
@@ -131,7 +206,16 @@ export class SteadyTraceVoice {
     }
     this.lastFireTime = now;
 
-    print("[SteadyTrace] voice: '" + cmd + "'");
+    const label = LABELS[cmd];
+    this._lastCommand = label;
+    print("[SteadyTrace] voice: heard '" + norm + "' -> " + label);
+    try {
+      if (this.handlers.heard) {
+        this.handlers.heard(label);
+      }
+    } catch (err) {
+      print("[SteadyTrace] voice: heard callback threw (" + err + ")");
+    }
     try {
       const fn = this.handlers[cmd];
       if (fn) {
@@ -148,6 +232,13 @@ export class SteadyTraceVoice {
     if (!this.loggedError) {
       this.loggedError = true;
       print("[SteadyTrace] voice: unavailable (" + reason + ")");
+      try {
+        if (this.handlers.unavailable) {
+          this.handlers.unavailable(reason);
+        }
+      } catch (err) {
+        // never throw into the Lens
+      }
     }
   }
 }

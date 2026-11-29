@@ -8,7 +8,7 @@
  * Size: >400 lines because ribbon/disc/quad mesh building and the fade + dot-travel animator
  * share per-part state; splitting would leak that state across files.
  */
-import { Assignment, DotState, GuideWidth, PartState } from "./SteadyTraceTypes";
+import { Assignment, DotState, GuideTarget, GuideWidth, PartState } from "./SteadyTraceTypes";
 import { DEFAULT_WIDTH_CM, DOT_LIFT_CM, MANDALA_SIZE_CM, clamp, paperToLocal } from "./SteadyTraceSceneContracts";
 
 interface FadeTrack {
@@ -29,7 +29,16 @@ interface RibbonPart {
     points: vec3[];
     state: PartState;
     fade: FadeTrack;
+    /** Number labels of this part's target dots (their discs share `mat`, so only text needs colouring). */
+    labels: Text[];
 }
+
+/** Target dot radius (cm) — larger than the widest line so it reads as a bead on the path. */
+const TARGET_RADIUS_CM = 0.55;
+/** Number label: offset outward from the dot (cm), lift above the paper, text size. */
+const TARGET_LABEL_OFFSET_CM = 1.5;
+const TARGET_LIFT_CM = 0.03;
+const TARGET_LABEL_SIZE = 56;
 
 function newTrack(col: vec3): FadeTrack {
     return { alpha: 0, from: 0, to: 0, t: 0, dur: 0, colFrom: col, colTo: col, col: col };
@@ -118,7 +127,9 @@ export class SteadyTraceGuideRenderer extends BaseScriptComponent {
             const parts = a.parts || [];
             for (let i = 0; i < parts.length; i++) {
                 const pts: vec3[] = (parts[i].points || []).map((p) => paperToLocal(p.u, p.v));
-                this.parts.push(this.buildRibbon(i, pts));
+                const ribbon = this.buildRibbon(i, pts);
+                this.buildTargets(ribbon, parts[i].targets || []);
+                this.parts.push(ribbon);
             }
             this.buildDot();
         }
@@ -155,7 +166,7 @@ export class SteadyTraceGuideRenderer extends BaseScriptComponent {
                 this.startFade(p.fade, this.opacity, animate ? this.safe(this.fadeSeconds) : 0, this.rgb(this.activeColor));
             }
             p.state = s;
-            this.applyColor(p.mat, p.fade);
+            this.applyPartColor(p);
         }
         this.activeIndex = activeIndex;
         this.cancelTravel();
@@ -197,7 +208,7 @@ export class SteadyTraceGuideRenderer extends BaseScriptComponent {
             if (p.state === "hidden") continue;
             const target = p.state === "done" ? this.doneTarget() : this.opacity;
             this.retarget(p.fade, target);
-            this.applyColor(p.mat, p.fade);
+            this.applyPartColor(p);
         }
         if (this.imageMode && this.quadObj) {
             this.retarget(this.quadFade, this.opacity);
@@ -235,7 +246,7 @@ export class SteadyTraceGuideRenderer extends BaseScriptComponent {
             p.fade = newTrack(p.fade.col);
             p.state = "hidden";
             p.obj.enabled = false;
-            this.applyColor(p.mat, p.fade);
+            this.applyPartColor(p);
         }
         this.quadFade = newTrack(new vec3(1, 1, 1));
         if (this.quadObj) this.quadObj.enabled = false;
@@ -248,7 +259,7 @@ export class SteadyTraceGuideRenderer extends BaseScriptComponent {
         const dt = getDeltaTime();
         for (let i = 0; i < this.parts.length; i++) {
             const p = this.parts[i];
-            if (this.stepFade(p.fade, dt)) this.applyColor(p.mat, p.fade);
+            if (this.stepFade(p.fade, dt)) this.applyPartColor(p);
         }
         if (this.quadObj && this.stepFade(this.quadFade, dt)) this.applyColor(this.quadMat, this.quadFade);
 
@@ -283,7 +294,7 @@ export class SteadyTraceGuideRenderer extends BaseScriptComponent {
             p.fade = newTrack(p.fade.col);
             p.state = "hidden";
             p.obj.enabled = false;
-            this.applyColor(p.mat, p.fade);
+            this.applyPartColor(p);
         }
         this.quadFade = newTrack(new vec3(1, 1, 1));
         if (this.quadObj) this.quadObj.enabled = false;
@@ -322,6 +333,14 @@ export class SteadyTraceGuideRenderer extends BaseScriptComponent {
     private applyColor(mat: Material | null, f: FadeTrack): void {
         if (!mat) return;
         mat.mainPass.baseColor = new vec4(f.col.x, f.col.y, f.col.z, f.alpha);
+    }
+
+    /** Ribbon + its target discs (shared material) + its number labels, all in the part's fade colour. */
+    private applyPartColor(p: RibbonPart): void {
+        this.applyColor(p.mat, p.fade);
+        if (p.labels.length === 0) return;
+        const c = new vec4(p.fade.col.x, p.fade.col.y, p.fade.col.z, p.fade.alpha);
+        for (let i = 0; i < p.labels.length; i++) p.labels[i].textFill.color = c;
     }
 
     // ---------------- Dot travel ----------------
@@ -420,10 +439,49 @@ export class SteadyTraceGuideRenderer extends BaseScriptComponent {
         if (mat) c.rmv.mainMaterial = mat;
         const mesh = this.ribbonMesh(pts, this.widthToCm(this.width));
         if (mesh) c.rmv.mesh = mesh;
-        const part: RibbonPart = { obj: c.obj, rmv: c.rmv, mat, points: pts, state: "hidden", fade: newTrack(this.rgb(this.activeColor)) };
-        this.applyColor(mat, part.fade);
+        const part: RibbonPart = { obj: c.obj, rmv: c.rmv, mat, points: pts, state: "hidden", fade: newTrack(this.rgb(this.activeColor)), labels: [] };
+        this.applyPartColor(part);
         c.obj.enabled = false;
         return part;
+    }
+
+    /**
+     * Numbered target dots for one part: a disc on the path (sharing the ribbon's material, so it fades,
+     * dims to grey and hides with the part) plus a flat number label just outside it (away from the
+     * paper's centre line, so start labels sit left of the path and end labels right of it).
+     */
+    private buildTargets(part: RibbonPart, targets: GuideTarget[]): void {
+        const disc = this.discMesh(TARGET_RADIUS_CM);
+        for (let k = 0; k < targets.length; k++) {
+            const t = targets[k];
+            const p = paperToLocal(t.u, t.v);
+
+            const dotObj = global.scene.createSceneObject("GuideTarget_" + t.label);
+            dotObj.setParent(part.obj);
+            dotObj.getTransform().setLocalPosition(new vec3(p.x, TARGET_LIFT_CM, p.z));
+            const rmv = dotObj.createComponent("Component.RenderMeshVisual") as RenderMeshVisual;
+            if (disc) rmv.mesh = disc;
+            if (part.mat) rmv.mainMaterial = part.mat;
+
+            const side = p.x <= 0 ? -1 : 1;
+            const labelObj = global.scene.createSceneObject("GuideTargetLabel_" + t.label);
+            labelObj.setParent(part.obj);
+            const lt = labelObj.getTransform();
+            lt.setLocalPosition(new vec3(p.x + side * TARGET_LABEL_OFFSET_CM, TARGET_LIFT_CM + 0.02, p.z));
+            // Text faces +Z; lay it flat facing up, reading upright for the seated user (top toward the far edge).
+            lt.setLocalRotation(quat.fromEulerAngles(-Math.PI / 2, 0, 0));
+            const text = labelObj.createComponent("Component.Text") as Text;
+            text.text = t.label;
+            text.size = TARGET_LABEL_SIZE;
+            text.depthTest = true;
+            text.horizontalAlignment = HorizontalAlignment.Center;
+            text.verticalAlignment = VerticalAlignment.Center;
+            text.horizontalOverflow = HorizontalOverflow.Overflow;
+            text.verticalOverflow = VerticalOverflow.Overflow;
+            text.layoutRect = Rect.create(-1, 1, -1, 1);
+            part.labels.push(text);
+        }
+        this.applyPartColor(part);
     }
 
     private buildDot(): void {

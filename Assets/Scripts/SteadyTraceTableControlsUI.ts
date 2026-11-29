@@ -9,9 +9,10 @@
 import Event, {PublicApi} from "InteractionKit.lspkg/Utils/Event"
 import {CanvasController} from "UIKit.lspkg/Scripts/Utility/CanvasController"
 import {IconLayout, TextAlignment} from "UIKit.lspkg/Scripts/Components/Content/ElementContent"
-import {UI_CARD, UI_TEXT, styleTabletopButton} from "./SteadyTraceUIStyle"
+import {UI_ACTIVE, UI_CARD, UI_TEXT, styleTabletopButton} from "./SteadyTraceUIStyle"
 import {
   addButton,
+  addIconButton,
   addContentToElement,
   Button,
   contentHost,
@@ -101,6 +102,20 @@ export class SteadyTraceTableControlsUI extends BaseScriptComponent {
   private showMeEnabled = true
   private hintText = DEFAULT_HINT
   private hintAvailable = true
+  /**
+   * Temporary voice status shown in place of the hint until heardUntil:
+   *   "heard" — cyan "Heard: Next" confirmation (has priority while it shows)
+   *   "live"  — off-white live transcript while the user is speaking ("…next")
+   *   "info"  — "Listening…" after a mic tap, or "Not a command: …"
+   */
+  private heardText = ""
+  private heardUntil = -1
+  private heardKind: "heard" | "live" | "info" = "heard"
+  private heardColor: vec4 = UI_ACTIVE
+
+  private onMicEvent = new Event<void>()
+  /** Fired when the microphone button in the voice-hint pill is tapped. */
+  public readonly onMic: PublicApi<void> = this.onMicEvent.publicApi()
 
   // ─── Built elements ──────────────────────────────────────────────────────
   private backButton: Button | null = null
@@ -125,6 +140,15 @@ export class SteadyTraceTableControlsUI extends BaseScriptComponent {
     if (hint) this.buildHint(hint)
 
     this.applyAll()
+
+    // Expire the voice confirmation flash.
+    this.createEvent("UpdateEvent").bind(() => {
+      if (this.heardUntil >= 0 && getTime() >= this.heardUntil) {
+        this.heardUntil = -1
+        this.heardText = ""
+        this.applyHint()
+      }
+    })
   }
 
   // ─── Public API (FIXED) ──────────────────────────────────────────────────
@@ -148,6 +172,50 @@ export class SteadyTraceTableControlsUI extends BaseScriptComponent {
     this.hintText = text ?? ""
     this.hintAvailable = available
     this.applyHint()
+  }
+
+  /**
+   * Flash a voice-command confirmation ("Heard: Next") in bright cyan in the voice-hint pill, then
+   * restore the normal hint after `seconds`. A new flash replaces and restarts the current one.
+   */
+  public flashHeard(label: string, seconds: number = 1.5): void {
+    this.showStatus("heard", "Heard: " + label, UI_ACTIVE, seconds)
+  }
+
+  /** Live transcript while speaking, so the user can see the mic is hearing them. Never hides a "Heard" flash. */
+  public showLiveTranscript(text: string, seconds: number = 1.5): void {
+    if (this.heardUntil >= 0 && this.heardKind === "heard") return
+    const t = text.length > 30 ? "…" + text.slice(text.length - 30) : text
+    this.showStatus("live", "…" + t, UI_TEXT, seconds)
+  }
+
+  /** Short informational status ("Listening…", "Not a command: …"). Never hides a "Heard" flash. */
+  public showVoiceInfo(text: string, color: vec4 = UI_TEXT, seconds: number = 1.5): void {
+    if (this.heardUntil >= 0 && this.heardKind === "heard") return
+    this.showStatus("info", text, color, seconds)
+  }
+
+  private showStatus(kind: "heard" | "live" | "info", text: string, color: vec4, seconds: number): void {
+    this.heardKind = kind
+    this.heardText = text
+    this.heardColor = color
+    this.heardUntil = getTime() + Math.max(0.1, seconds)
+    this.applyHint()
+  }
+
+  /** Current "Heard: X" confirmation text, or "" when no confirmation is showing. */
+  public getHeardText(): string {
+    return this.heardUntil >= 0 && this.heardKind === "heard" ? this.heardText : ""
+  }
+
+  /** Text actually rendered in the hint pill right now. */
+  public getRenderedHintText(): string {
+    return this.hintTextComp && !isNull(this.hintTextComp) ? this.hintTextComp.text : ""
+  }
+
+  /** Colour actually rendered in the hint pill right now. */
+  public getRenderedHintColor(): vec4 | null {
+    return this.hintTextComp && !isNull(this.hintTextComp) ? this.hintTextComp.textFill.color : null
   }
 
   // ─── Added getters (LEAF-friendly) ───────────────────────────────────────
@@ -265,7 +333,13 @@ export class SteadyTraceTableControlsUI extends BaseScriptComponent {
     })
 
     if (this.micIcon) {
-      this.micContent = this.addMicCell(row, this.micIcon)
+      // Tappable mic: restarts listening and shows "Listening…" (Main handles onMic).
+      const mic = addIconButton(row, this.micIcon, MIC_CELL_CM, () => this.onMicEvent.invoke(), {
+        iconScale: MIC_ICON_CM / MIC_CELL_CM
+      })
+      mic.button.getSceneObject().name = "MicButton"
+      styleTabletopButton(mic.button, mic.content)
+      this.micContent = mic.content
     }
 
     const textW = HINT_W_CM - 2 * HINT_PAD_X_CM - (this.micIcon ? MIC_CELL_CM + HINT_GAP_CM : 0)
@@ -308,12 +382,18 @@ export class SteadyTraceTableControlsUI extends BaseScriptComponent {
   }
 
   private applyHint(): void {
+    const flashing = this.heardUntil >= 0 && this.heardText.length > 0
     if (this.hintContent && !isNull(this.hintContent)) {
-      this.hintContent.enabled = this.hintText.length > 0
+      this.hintContent.enabled = flashing || this.hintText.length > 0
     }
     if (this.hintTextComp && !isNull(this.hintTextComp)) {
-      this.hintTextComp.text = this.hintText
-      this.hintTextComp.textFill.color = this.hintAvailable ? HINT_COLOR : HINT_COLOR_DIM
+      if (flashing) {
+        this.hintTextComp.text = this.heardText
+        this.hintTextComp.textFill.color = this.heardColor
+      } else {
+        this.hintTextComp.text = this.hintText
+        this.hintTextComp.textFill.color = this.hintAvailable ? HINT_COLOR : HINT_COLOR_DIM
+      }
     }
     if (this.micContent && !isNull(this.micContent)) {
       this.micContent.opacity = this.hintAvailable ? 1.0 : 0.45

@@ -5,7 +5,7 @@
  * normalises raw Layer 2 rows into Assignments.
  * Must not: touch the scene, hold state, call requireAsset, or throw from normalizeQueue.
  */
-import { Assignment, GuidePart, GuideWidth, PaperPoint, TemplateType } from "./SteadyTraceTypes";
+import { Assignment, GuidePart, GuideTarget, GuideWidth, PaperPoint, TemplateType } from "./SteadyTraceTypes";
 import { PAPER_WIDTH_CM, PAPER_HEIGHT_CM, clamp } from "./SteadyTraceSceneContracts";
 
 const EDGE_MIN = 0.05;
@@ -113,43 +113,58 @@ function buildSpiralParts(): GuidePart[] {
 // Assignment 2 — trail path sweep
 // ---------------------------------------------------------------------------
 
-function waveV(u: number): number {
-    return 0.52 + 0.07 * Math.sin(((u - 0.08) / 0.84) * 3 * Math.PI);
-}
+// Three full-width left-to-right sweeps stacked down the page like writing lines, each a little harder:
+//   Part 1 (top):    gentle wave        targets 1 -> 2
+//   Part 2 (middle): wave with a loop   targets 3 -> 4
+//   Part 3 (bottom): tighter wave       targets 5 -> 6
+const SWEEP_U0 = 0.1;
+const SWEEP_U1 = 0.9;
+const SWEEP_ROWS = [0.3, 0.52, 0.74];
 
-function waveRange(u0: number, u1: number, count: number): PaperPoint[] {
+/** A wave across the full sweep width: `cycles` full periods, `amp` in paper-v units. */
+function sweepRow(rowV: number, amp: number, cycles: number, count: number): PaperPoint[] {
     const out: PaperPoint[] = [];
     for (let i = 0; i < count; i++) {
-        const u = u0 + ((u1 - u0) * i) / (count - 1);
-        out.push({ u: u, v: waveV(u) });
+        const t = i / (count - 1);
+        const u = SWEEP_U0 + (SWEEP_U1 - SWEEP_U0) * t;
+        out.push({ u: u, v: rowV + amp * Math.sin(t * cycles * TWO_PI) });
     }
     return out;
 }
 
-function buildSweepParts(): GuidePart[] {
-    const seg1 = waveRange(0.08, 0.36, 50);
+function endTargets(pts: PaperPoint[], first: number): GuideTarget[] {
+    const a = pts[0];
+    const b = pts[pts.length - 1];
+    return [
+        { u: a.u, v: a.v, label: String(first) },
+        { u: b.u, v: b.v, label: String(first + 1) },
+    ];
+}
 
-    // Segment 2: wave -> one full loop (cm space, above the path) -> wave.
+function buildSweepParts(): GuidePart[] {
+    const row1 = sweepRow(SWEEP_ROWS[0], 0.025, 1.5, 90);
+
+    // Row 2: gentle wave in, one full loop at the centre (toward the far edge), gentle wave out.
+    const rowV2 = SWEEP_ROWS[1];
+    const amp2 = 0.03;
+    const left = sweepRow(rowV2, amp2, 2, 90).filter((p) => p.u <= 0.5 + 1e-6);
     const loopU = 0.5;
-    const loopV = waveV(loopU);
-    const radius = 2.5;
-    const seg2: PaperPoint[] = waveRange(0.36, loopU, 18);
-    const loopSteps = 24;
+    const loopV = left[left.length - 1].v;
+    const radius = 1.8;
+    const row2: PaperPoint[] = left.slice();
+    const loopSteps = 28;
     for (let i = 1; i <= loopSteps; i++) {
         const a = (i / loopSteps) * TWO_PI;
-        // a = 0 is the path point; centre sits `radius` toward the far edge.
-        seg2.push(cmToPaper(loopU, loopV, radius * Math.sin(a), radius - radius * Math.cos(a)));
+        row2.push(cmToPaper(loopU, loopV, radius * Math.sin(a), radius - radius * Math.cos(a)));
     }
-    const after = waveRange(loopU, 0.64, 18);
-    for (let i = 1; i < after.length; i++) {
-        seg2.push(after[i]);
-    }
+    const right = sweepRow(rowV2, amp2, 2, 90).filter((p) => p.u > 0.5 + 1e-6);
+    for (const p of right) row2.push(p);
 
-    const seg3 = waveRange(0.64, 0.92, 50);
+    const row3 = sweepRow(SWEEP_ROWS[2], 0.035, 3, 120);
     return [
-        { label: "Segment 1", points: seg1 },
-        { label: "Segment 2", points: seg2 },
-        { label: "Segment 3", points: seg3 },
+        { label: "Sweep 1", points: row1, targets: endTargets(row1, 1) },
+        { label: "Sweep 2", points: row2, targets: endTargets(row2, 3) },
+        { label: "Sweep 3", points: row3, targets: endTargets(row3, 5) },
     ];
 }
 
@@ -299,6 +314,18 @@ function parseParts(raw: any): GuidePart[] {
         const part: GuidePart = { points: points };
         if (typeof p.label === "string") {
             part.label = p.label;
+        }
+        if (Array.isArray(p.targets)) {
+            const targets: GuideTarget[] = [];
+            for (const rt of p.targets) {
+                const tp = parsePoint(rt);
+                if (tp && rt && (typeof rt.label === "string" || typeof rt.label === "number")) {
+                    targets.push({ u: tp.u, v: tp.v, label: String(rt.label) });
+                }
+            }
+            if (targets.length > 0) {
+                part.targets = targets;
+            }
         }
         parts.push(part);
     }

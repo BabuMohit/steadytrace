@@ -27,10 +27,19 @@ export interface PaperPoint {
     v: number;
 }
 
+/** A numbered target marker on the paper (e.g. "1" at a part's start, "2" at its end). */
+export interface GuideTarget {
+    u: number;
+    v: number;
+    label: string;
+}
+
 /** One traceable part: an ordered polyline (the dot follows it from points[0]). */
 export interface GuidePart {
     label?: string;
     points: PaperPoint[];
+    /** Optional numbered target dots, drawn in the part's colour and shown/hidden with it. */
+    targets?: GuideTarget[];
 }
 
 /** Layer 1 queue record (same schema as the Layer 2 `assignments` table, minus patient_code). */
