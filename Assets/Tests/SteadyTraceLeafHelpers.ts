@@ -40,6 +40,8 @@ export async function waitForReadyAndResting(main: SteadyTraceMain): Promise<voi
   if (!rested) {
     throw new Error("initial dot never travelled+rested: travel=" + main.dotTravelCount + " state=" + main.dotState)
   }
+  // Drop the automatic second intro play so it can't land mid-test (c1 and c8 cover it).
+  main.guideRenderer.skipIntroReplays()
 }
 
 export class SteadyTraceLeafInteractor extends DefaultLeafInteractor {

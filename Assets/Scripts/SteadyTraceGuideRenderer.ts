@@ -5,6 +5,8 @@
  * and every fade / dot-travel animation (driven by one UpdateEvent).
  * Lives on GuideRoot (local XZ plane = paper plane, y = 0). Called only by Main.
  * Must not: call into other ScriptComponents. The dot never blinks: only its position animates.
+ * When a part appears the dot shows the path introPlays times (introGapSec apart), then again every
+ * reminderSec while the patient stays on that part; Show me plays it once and restarts that clock.
  * Size: >400 lines because ribbon/disc/quad mesh building and the fade + dot-travel animator
  * share per-part state; splitting would leak that state across files.
  */
@@ -40,6 +42,21 @@ const TARGET_LABEL_OFFSET_CM = 1.5;
 const TARGET_LIFT_CM = 0.03;
 const TARGET_LABEL_SIZE = 56;
 
+/**
+ * Start-dot look: one colour family. A white core (brighter than the cyan line, so it reads as a
+ * point of light travelling on it) inside a cyan halo ring that reaches past the line onto the paper
+ * and marks the start point at rest. While travelling, a short white tail of shrinking, fading beads
+ * shows the direction. Nothing ever blinks (brief): only positions animate.
+ */
+const DOT_Y_CM = 0.06;              // above the line (0) and the numbered targets (0.03)
+const TRAIL_Y_CM = 0.045;
+const HALO_INNER = 1.35;             // × dot radius (a thin paper-coloured gap between core and ring)
+const HALO_OUTER = 1.75;
+const HALO_ALPHA = 0.9;
+const TRAIL_BEADS = 7;
+const TRAIL_ALPHA = 0.7;
+const DOT_RENDER_ORDER = 20;
+
 function newTrack(col: vec3): FadeTrack {
     return { alpha: 0, from: 0, to: 0, t: 0, dur: 0, colFrom: col, colTo: col, col: col };
 }
@@ -57,7 +74,8 @@ export class SteadyTraceGuideRenderer extends BaseScriptComponent {
     @input @allowUndefined mandalaTexture: Texture;
     @input @widget(new ColorWidget()) activeColor: vec4 = new vec4(0.0, 0.941, 1.0, 1.0); // #00F0FF unlit cyan
     @input @widget(new ColorWidget()) doneColor: vec4 = new vec4(0.604, 0.639, 0.678, 0.45);
-    @input @widget(new ColorWidget()) dotColor: vec4 = new vec4(0.0, 0.941, 1.0, 1.0); // #00F0FF unlit cyan
+    @input @widget(new ColorWidget()) dotColor: vec4 = new vec4(1.0, 1.0, 1.0, 1.0); // white core (+ its tail)
+    @input @widget(new ColorWidget()) haloColor: vec4 = new vec4(0.0, 0.941, 1.0, 1.0); // #00F0FF cyan ring
     @input widthsCm: vec3 = new vec3(0.6, 0.35, 0.18);
     @input fadeSeconds: number = 1.0;
     @input dimSeconds: number = 0.4;
@@ -65,6 +83,17 @@ export class SteadyTraceGuideRenderer extends BaseScriptComponent {
     @input dotSpeedCmPerSec: number = 8.0;
     @input dotMinTravelSec: number = 1.5;
     @input dotMaxTravelSec: number = 5.0;
+    /** Times the dot shows the path when a part first appears (the first + automatic repeats). */
+    @input introPlays: number = 2;
+    /** Pause between those intro plays (s) — long enough to look back at the start point. */
+    @input introGapSec: number = 3.0;
+    /**
+     * Gentle reminder: if the patient is still on the same part this long after the last demo
+     * ended, the dot shows the path again (and keeps doing so at this interval). 0 = off.
+     * 45 s: stroke survivors often need 30–60 s for one part, so a shorter interval would
+     * interrupt someone mid-stroke, while a longer one leaves someone who is stuck waiting.
+     */
+    @input reminderSec: number = 45.0;
 
     private parts: RibbonPart[] = [];
     private dotObj: SceneObject | null = null;
@@ -86,6 +115,16 @@ export class SteadyTraceGuideRenderer extends BaseScriptComponent {
     private travelDur: number = 0;
     private travelPts: vec3[] = [];
     private travelCum: number[] = [];
+    private haloObj: SceneObject | null = null;
+    private haloRmv: RenderMeshVisual | null = null;
+    private trail: { obj: SceneObject; mat: Material | null }[] = [];
+    /** Automatic plays still owed for the current part's intro (after the one in progress). */
+    private introLeft: number = 0;
+    /** true from a part appearing until its last intro play ends. */
+    private introActive: boolean = false;
+    /** Countdown to the next automatic play (intro gap or reminder); < 0 = none pending. */
+    private autoWait: number = -1;
+    private reminders: number = 0;
     private warned: { [k: string]: boolean } = {};
 
     onAwake(): void {
@@ -108,6 +147,18 @@ export class SteadyTraceGuideRenderer extends BaseScriptComponent {
     }
     get dotWorldPosition(): vec3 {
         return this.dotObj ? this.dotObj.getTransform().getWorldPosition() : vec3.zero();
+    }
+    /** true while a newly shown part is still in its automatic intro plays (incl. the gap). */
+    get introReplayActive(): boolean { return this.introActive; }
+    /** Seconds until the next automatic play, or -1 if none is pending. */
+    get autoReplayIn(): number { return this.autoWait; }
+    /** Reminder plays fired since the Lens started. */
+    get reminderCount(): number { return this.reminders; }
+    /** Number of tail beads currently visible (only while the dot travels). */
+    get visibleTrailBeads(): number {
+        let n = 0;
+        for (let i = 0; i < this.trail.length; i++) if (this.trail[i].obj.enabled) n++;
+        return n;
     }
 
     // ---------------- Public API ----------------
@@ -177,14 +228,34 @@ export class SteadyTraceGuideRenderer extends BaseScriptComponent {
         }
         this.restDot(active);
         this.dotDelay = animate && !activeWasVisible ? this.safe(this.fadeSeconds) : 0;
+        // A part just appeared: show its path introPlays times, then remind every reminderSec.
+        this.introLeft = Math.max(0, Math.floor(this.introPlays) - 1);
+        this.introActive = true;
     }
 
+    /** Show me: one play now. It replaces any pending intro play; the reminder clock restarts after it. */
     playDot(): void {
         if (this.imageMode) return;
         const active = this.activePart();
         if (!active || !this.dotObj) return;
         this.cancelTravel();
+        this.introLeft = 0;
+        this.introActive = false;
         this.startTravel(active);
+    }
+
+    /** Test/tuning hook: change the reminder interval; a pending reminder is rescheduled to it. */
+    setReminderSeconds(s: number): void {
+        this.reminderSec = Math.max(0, s);
+        if (this.autoWait >= 0 && !this.introActive) this.autoWait = this.reminderSec > 0 ? this.reminderSec : -1;
+    }
+
+    /** Test hook: drop the remaining intro plays (the reminder clock starts now). */
+    skipIntroReplays(): void {
+        if (!this.introActive) return;
+        this.introLeft = 0;
+        this.introActive = false;
+        if (this.dot !== "travelling" && this.dotDelay < 0) this.autoWait = this.reminderSec > 0 ? this.reminderSec : -1;
     }
 
     setWidth(width: GuideWidth): void {
@@ -197,6 +268,10 @@ export class SteadyTraceGuideRenderer extends BaseScriptComponent {
         if (this.dotRmv) {
             const m = this.discMesh(this.dotDiameter() / 2);
             if (m) this.dotRmv.mesh = m;
+        }
+        if (this.haloRmv) {
+            const h = this.ringMesh(this.dotDiameter() / 2);
+            if (h) this.haloRmv.mesh = h;
         }
     }
 
@@ -280,11 +355,37 @@ export class SteadyTraceGuideRenderer extends BaseScriptComponent {
             if (this.travelT >= this.travelDur) {
                 const active = this.activePart();
                 if (active) this.restDot(active); else this.hideDot();
+                this.hideTrail();
+                this.schedulePlayAfter();
             } else {
                 const total = this.travelCum[this.travelCum.length - 1];
-                this.setDotLocal(this.pointAt(smooth(this.travelT / this.travelDur) * total));
+                const d = smooth(this.travelT / this.travelDur) * total;
+                this.setDotLocal(this.pointAt(d));
+                this.updateTrail(d);
+            }
+        } else if (this.autoWait >= 0 && this.dot === "resting") {
+            this.autoWait -= dt;
+            if (this.autoWait < 0) {
+                const active = this.activePart();
+                if (active) {
+                    const kind = this.introActive ? "intro repeat" : "reminder";
+                    if (!this.introActive) this.reminders++;
+                    print("[SteadyTrace] guide: auto " + kind + " — showing the path again");
+                    this.startTravel(active);
+                }
             }
         }
+    }
+
+    /** After a play ends: queue the next intro play, or (intro done) the next reminder. */
+    private schedulePlayAfter(): void {
+        if (this.introActive && this.introLeft > 0) {
+            this.introLeft--;
+            this.autoWait = this.safe(this.introGapSec);
+            return;
+        }
+        this.introActive = false;
+        this.autoWait = this.reminderSec > 0 ? this.reminderSec : -1;
     }
 
     private finishFadeOut(): void {
@@ -346,6 +447,7 @@ export class SteadyTraceGuideRenderer extends BaseScriptComponent {
     // ---------------- Dot travel ----------------
     private startTravel(part: RibbonPart): void {
         this.dotDelay = -1;
+        this.autoWait = -1;
         this.travelPts = part.points;
         this.travelCum = [0];
         for (let i = 1; i < part.points.length; i++) {
@@ -389,24 +491,57 @@ export class SteadyTraceGuideRenderer extends BaseScriptComponent {
         if (this.dotObj) this.dotObj.enabled = false;
     }
 
+    /** Stops the current play and every pending automatic play (intro repeat or reminder). */
     private cancelTravel(): void {
         this.dotDelay = -1;
         this.travelT = 0;
         this.travelDur = 0;
+        this.autoWait = -1;
+        this.introLeft = 0;
+        this.introActive = false;
+        this.hideTrail();
         if (this.dot === "travelling") this.dot = "resting";
     }
 
     private setDotLocal(p: vec3): void {
-        if (this.dotObj) this.dotObj.getTransform().setLocalPosition(new vec3(p.x, DOT_LIFT_CM, p.z));
+        if (this.dotObj) this.dotObj.getTransform().setLocalPosition(new vec3(p.x, Math.max(DOT_LIFT_CM, DOT_Y_CM), p.z));
+    }
+
+    /** Tail beads at fixed spacing behind the dot along the path, shrinking and fading. */
+    private updateTrail(d: number): void {
+        const spacing = Math.max(0.35, this.dotDiameter() * 0.55);
+        for (let k = 0; k < this.trail.length; k++) {
+            const b = this.trail[k];
+            const dk = d - (k + 1) * spacing;
+            if (dk <= 0) {
+                b.obj.enabled = false;
+                continue;
+            }
+            const p = this.pointAt(dk);
+            const f = 1 - (k + 1) / (this.trail.length + 1);
+            const t = b.obj.getTransform();
+            t.setLocalPosition(new vec3(p.x, TRAIL_Y_CM, p.z));
+            t.setLocalScale(new vec3(0.35 + 0.55 * f, 1, 0.35 + 0.55 * f));
+            if (b.mat) b.mat.mainPass.baseColor = new vec4(this.dotColor.x, this.dotColor.y, this.dotColor.z, TRAIL_ALPHA * f);
+            b.obj.enabled = true;
+        }
+    }
+
+    private hideTrail(): void {
+        for (let i = 0; i < this.trail.length; i++) this.trail[i].obj.enabled = false;
     }
 
     // ---------------- Builders ----------------
     private destroyRuntime(): void {
         for (let i = 0; i < this.parts.length; i++) this.parts[i].obj.destroy();
         this.parts = [];
-        if (this.dotObj) this.dotObj.destroy();
+        if (this.dotObj) this.dotObj.destroy(); // the halo is its child
         this.dotObj = null;
         this.dotRmv = null;
+        this.haloObj = null;
+        this.haloRmv = null;
+        for (let i = 0; i < this.trail.length; i++) this.trail[i].obj.destroy();
+        this.trail = [];
         if (this.quadObj) this.quadObj.destroy();
         this.quadObj = null;
         this.quadMat = null;
@@ -493,11 +628,61 @@ export class SteadyTraceGuideRenderer extends BaseScriptComponent {
         }
         const m = this.discMesh(this.dotDiameter() / 2);
         if (m) c.rmv.mesh = m;
-        c.obj.getTransform().setLocalPosition(new vec3(0, DOT_LIFT_CM, 0));
+        c.rmv.setRenderOrder(DOT_RENDER_ORDER + 2);
+        c.obj.getTransform().setLocalPosition(new vec3(0, Math.max(DOT_LIFT_CM, DOT_Y_CM), 0));
         c.obj.enabled = false;
         this.dotObj = c.obj;
         this.dotRmv = c.rmv;
         this.dot = "hidden";
+
+        // Halo ring around the dot (child: moves and hides with it).
+        const halo = global.scene.createSceneObject("GuideDotHalo");
+        halo.setParent(c.obj);
+        halo.getTransform().setLocalPosition(vec3.zero());
+        const hr = halo.createComponent("Component.RenderMeshVisual") as RenderMeshVisual;
+        const hm = this.cloneMat(this.dotMaterial, "dotMaterial");
+        if (hm) {
+            hm.mainPass.baseColor = new vec4(this.haloColor.x, this.haloColor.y, this.haloColor.z, HALO_ALPHA);
+            hr.mainMaterial = hm;
+        }
+        const ring = this.ringMesh(this.dotDiameter() / 2);
+        if (ring) hr.mesh = ring;
+        hr.setRenderOrder(DOT_RENDER_ORDER + 1);
+        this.haloObj = halo;
+        this.haloRmv = hr;
+
+        // Travel tail: unit discs scaled per bead (one material each for its own alpha).
+        const bead = this.discMesh(this.dotDiameter() / 2);
+        for (let k = 0; k < TRAIL_BEADS; k++) {
+            const t = this.makeChild("GuideDotTrail_" + k);
+            const tm = this.cloneMat(this.dotMaterial, "dotMaterial");
+            if (tm) t.rmv.mainMaterial = tm;
+            if (bead) t.rmv.mesh = bead;
+            t.rmv.setRenderOrder(DOT_RENDER_ORDER);
+            t.obj.enabled = false;
+            this.trail.push({ obj: t.obj, mat: tm });
+        }
+    }
+
+    /** Thin annulus around a dot of radius r (flat, facing up). */
+    private ringMesh(r: number): RenderMesh | null {
+        const seg = 32;
+        const r0 = r * HALO_INNER;
+        const r1 = r * HALO_OUTER;
+        const verts: number[] = [];
+        const idx: number[] = [];
+        for (let i = 0; i <= seg; i++) {
+            const a = (i / seg) * Math.PI * 2;
+            const c = Math.cos(a), s = Math.sin(a);
+            verts.push(c * r0, 0, s * r0, 0, 1, 0, 0, 0);
+            verts.push(c * r1, 0, s * r1, 0, 1, 0, 1, 0);
+            if (i < seg) {
+                const i0 = i * 2, o0 = i * 2 + 1, i1 = i * 2 + 2, o1 = i * 2 + 3;
+                // Same winding as appendCap (centre, next, current) so the ring faces up too.
+                idx.push(i0, o1, o0, i0, i1, o1);
+            }
+        }
+        return this.finishMesh(verts, idx);
     }
 
     private buildQuad(): void {
@@ -609,7 +794,8 @@ export class SteadyTraceGuideRenderer extends BaseScriptComponent {
     }
 
     private dotDiameter(): number {
-        return Math.max(0.8, 1.6 * this.widthToCm(this.width));
+        // Clearly wider than the line so the white core isn't lost inside it on Fine.
+        return Math.max(0.9, 1.8 * this.widthToCm(this.width));
     }
 
     private doneTarget(): number {

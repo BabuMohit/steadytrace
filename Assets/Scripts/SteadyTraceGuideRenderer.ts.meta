@@ -39,9 +39,13 @@
     dotSpeedCmPerSec: false
     fadeOutSeconds: false
     fadeSeconds: false
+    haloColor: false
+    introGapSec: false
+    introPlays: false
     lineMaterial: false
     mandalaMaterial: false
     mandalaTexture: false
+    reminderSec: false
     widthsCm: false
   ScriptTypesHidden:
     {}
@@ -59,6 +63,7 @@
       activeColor: !<Vec4> {x: 0.133000, y: 0.898000, z: 1.000000, w: 1.000000}
       doneColor: !<Vec4> {x: 0.604000, y: 0.639000, z: 0.678000, w: 0.450000}
       dotColor: !<Vec4> {x: 0.902000, y: 0.992000, z: 1.000000, w: 1.000000}
+      haloColor: !<Vec4> {x: 0.000000, y: 0.941000, z: 1.000000, w: 1.000000}
       widthsCm: !<Vec3> {x: 0.600000, y: 0.350000, z: 0.180000}
       fadeSeconds: !<float> 1.000000
       dimSeconds: 0.400000
@@ -66,6 +71,9 @@
       dotSpeedCmPerSec: !<float> 8.000000
       dotMinTravelSec: 1.500000
       dotMaxTravelSec: !<float> 5.000000
+      introPlays: !<float> 2.000000
+      introGapSec: !<float> 3.000000
+      reminderSec: !<float> 45.000000
   ScriptTypes:
     -
       {}
@@ -76,7 +84,8 @@
     - // @input Asset.Texture mandalaTexture
     - '// @input vec4 activeColor = {0,0.941,1,1} {"widget":"color"}'
     - '// @input vec4 doneColor = {0.604,0.639,0.678,0.45} {"widget":"color"}'
-    - '// @input vec4 dotColor = {0,0.941,1,1} {"widget":"color"}'
+    - '// @input vec4 dotColor = {1,1,1,1} {"widget":"color"}'
+    - '// @input vec4 haloColor = {0,0.941,1,1} {"widget":"color"}'
     - "// @input vec3 widthsCm = {0.6,0.35,0.18}"
     - // @input float fadeSeconds = 1
     - // @input float dimSeconds = 0.4
@@ -84,3 +93,6 @@
     - // @input float dotSpeedCmPerSec = 8
     - // @input float dotMinTravelSec = 1.5
     - // @input float dotMaxTravelSec = 5
+    - // @input float introPlays = 2
+    - // @input float introGapSec = 3
+    - // @input float reminderSec = 45

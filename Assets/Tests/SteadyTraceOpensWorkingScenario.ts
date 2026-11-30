@@ -41,15 +41,24 @@ export class SteadyTraceOpensWorkingScenario extends Scenario {
     const r1 = guideChild(main, "GuideRibbon_1")
     expect(r1 === null || !r1.enabled).toBe(true)
 
-    // The dot travels once, then rests at the start point of Part 1.
+    // A new part shows its path twice: travel, rest at the start, a short pause, travel again, rest.
     const travelled = await waitFor(() => main.dotTravelCount >= 1, 4000)
     tlog("first travel seen=" + travelled + " state=" + main.dotState)
     expect(travelled).toBe(true)
+    expect(main.introReplayActive).toBe(true)
     const rested = await waitFor(() => main.dotState === "resting", 7000)
     expect(rested).toBe(true)
-    await sleep(2500) // make sure it does NOT travel again on its own
-    tlog("after settle: travelCount=" + main.dotTravelCount + " state=" + main.dotState)
     expect(main.dotTravelCount).toBe(1)
+    const restAt = getTime()
+    expect(await waitFor(() => main.dotTravelCount === 2, 5000)).toBe(true)
+    const gap = getTime() - restAt
+    tlog("second intro play after " + gap.toFixed(2) + " s rest")
+    expect(gap > 2.0 && gap < 4.5).toBe(true)
+    expect(await waitFor(() => main.dotState === "resting", 7000)).toBe(true)
+    expect(main.introReplayActive).toBe(false)
+    await sleep(2000) // no third play: the next one is the 45 s reminder
+    tlog("after settle: travelCount=" + main.dotTravelCount + " state=" + main.dotState)
+    expect(main.dotTravelCount).toBe(2)
     expect(main.dotState).toBe("resting")
 
     const dot = guideChild(main, "GuideDot")

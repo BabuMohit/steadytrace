@@ -436,6 +436,10 @@ export class SteadyTraceMain extends BaseScriptComponent {
     get elapsedSeconds(): number { return this.session ? this.session.elapsedSeconds(getTime()) : 0; }
     get dotState(): DotState { return this.guideRenderer ? this.guideRenderer.dotState : "hidden"; }
     get dotTravelCount(): number { return this.guideRenderer ? this.guideRenderer.dotTravelCount : 0; }
+    /** true while a newly shown part is still in its automatic intro plays (2 by default). */
+    get introReplayActive(): boolean { return this.guideRenderer ? this.guideRenderer.introReplayActive : false; }
+    /** Reminder plays fired (dot re-shows the path after reminderSec on the same part). */
+    get reminderCount(): number { return this.guideRenderer ? this.guideRenderer.reminderCount : 0; }
     get lineWidth(): GuideWidth { return this.session ? this.session.width : "medium"; }
     get lineWidthCm(): number { return this.guideRenderer ? this.guideRenderer.lineWidthCm : 0; }
     get guideOpacity(): number { return this.session ? this.session.opacity : 1; }
