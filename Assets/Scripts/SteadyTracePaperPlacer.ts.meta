@@ -1,0 +1,53 @@
+- !<AssetImportMetadata/0910bfa6-64f5-4d84-a63f-2b5916e44825>
+  ImportedAssetIds:
+    TypeScriptAsset: !<reference> 8ea62c23-589f-45d3-a159-58ee17b45b2a
+  ImporterName: TypeScriptAssetImporter
+  PrimaryAsset: !<reference> 8ea62c23-589f-45d3-a159-58ee17b45b2a
+  PackageType: NotAPackage
+  LegacyPackagePolicy: ~
+  ExtraData:
+    {}
+  AssetDataMap:
+    TypeScriptAsset: !<own> c452448a-b089-4885-9bbe-995379be418c
+  DependentFiles:
+    []
+  ImporterSettings: !<AssetImporterSettings>
+    {}
+  CompressionSettings: !<own> 00000000-0000-0000-0000-000000000000
+- !<TypeScriptAssetData/c452448a-b089-4885-9bbe-995379be418c>
+  SvgIcon: ""
+  SetupScript:
+    code: ""
+  Description: ""
+  VersionMajor: 0
+  VersionMinor: 0
+  VersionPatch: 0
+  VersionPrerelease: ""
+  UpdateOrder: 0
+  RunInEditor: false
+  ComponentUid: c9478fea-9119-4e58-baf1-e75c86694154
+  ExportUid: 00000000-0000-0000-0000-000000000000
+  PackagePolicy: CanBeUnpacked
+  ScriptInputsHidden:
+    cameraObject: false
+    cardRoot: false
+    outlineMaterial: false
+  ScriptTypesHidden:
+    {}
+  ReadMe: !<reference> 00000000-0000-0000-0000-000000000000
+  DeclarationFile: !<reference> 00000000-0000-0000-0000-000000000000
+  Tags:
+    []
+  Attachments:
+    []
+  DefaultScriptInputs:
+    - cameraObject: !<reference.SceneObject> 00000000-0000-0000-0000-000000000000
+      outlineMaterial: !<reference.Material> 00000000-0000-0000-0000-000000000000
+      cardRoot: !<reference.SceneObject> 00000000-0000-0000-0000-000000000000
+  ScriptTypes:
+    -
+      {}
+  InputLines:
+    - '// @input SceneObject cameraObject {"hint":"The camera (head) — the gaze ray starts here"}'
+    - '// @input Asset.Material outlineMaterial {"hint":"Unlit, alpha-blended material for the A4 outline (GuideLineMat)"}'
+    - '// @input SceneObject cardRoot {"hint":"The onboarding card root this script positions"}'

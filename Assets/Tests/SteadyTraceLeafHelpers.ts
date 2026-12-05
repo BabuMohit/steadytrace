@@ -32,10 +32,19 @@ export async function waitFor(cond: () => boolean, timeoutMs: number, stepMs: nu
   return cond()
 }
 
-/** Wait for Lens start and the first-open dot travel to finish (dot resting). */
-export async function waitForReadyAndResting(main: SteadyTraceMain): Promise<void> {
+/**
+ * Wait for Lens start and go past the welcome / find-your-paper steps by placing the sheet on the
+ * authored (stand-in) paper — c9 covers the onboarding flow itself.
+ */
+export async function passOnboarding(main: SteadyTraceMain): Promise<void> {
   const started = await waitFor(() => main.isStarted, 5000)
   if (!started) throw new Error("SteadyTraceMain never started")
+  if (main.onboardingStep !== "done") main.skipOnboarding()
+}
+
+/** Wait for Lens start and the first-open dot travel to finish (dot resting). */
+export async function waitForReadyAndResting(main: SteadyTraceMain): Promise<void> {
+  await passOnboarding(main)
   const rested = await waitFor(() => main.dotTravelCount >= 1 && main.dotState === "resting", 12000)
   if (!rested) {
     throw new Error("initial dot never travelled+rested: travel=" + main.dotTravelCount + " state=" + main.dotState)

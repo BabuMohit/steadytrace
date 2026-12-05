@@ -19,6 +19,8 @@ import { SteadyTraceSession } from "./SteadyTraceState";
 import { buildTodaysSeries } from "./SteadyTraceQueue";
 import { SteadyTraceAudioController } from "./SteadyTraceAudioController";
 import { SteadyTraceVoice } from "./SteadyTraceVoice";
+import { PaperPose, SteadyTracePaperPlacer } from "./SteadyTracePaperPlacer";
+import { POSITIVE_NOTES, SearchState, SteadyTraceOnboardingUI } from "./SteadyTraceOnboardingUI";
 import {
     Assignment,
     DotState,
@@ -38,6 +40,15 @@ import {
 
 /** How long the cyan "Heard: X" voice confirmation stays in the hint pill. */
 const HEARD_FLASH_SECONDS = 1.5;
+
+/** GuideRoot sits this far above the paper's top surface (keeps the ribbons off the paper). */
+const GUIDE_ABOVE_PAPER_CM = 0.1;
+/** Preview: how far around the stand-in paper the gaze ray counts as "on the table". */
+const EDITOR_TABLE_RADIUS_CM = 60;
+/** Children of SteadyTraceRoot that make up the session rig (hidden until the paper is placed). */
+const RIG_CHILDREN = ["GuideRoot", "TableControls", "ControlsStrip", "StatusUI", "SummaryCard", "DemoPen (preview only)"];
+
+export type OnboardingStepName = "welcome" | "place" | "done";
 
 interface PendingTimer {
     tag: string;
@@ -65,6 +76,20 @@ export class SteadyTraceMain extends BaseScriptComponent {
     @input
     @allowUndefined
     cloudSync: SteadyTraceCloudSync;
+
+    @input
+    @allowUndefined
+    @hint("Welcome + 'find your paper' card")
+    onboardingUI: SteadyTraceOnboardingUI;
+
+    @input
+    @allowUndefined
+    @hint("Gaze/World Query paper placement")
+    paperPlacer: SteadyTracePaperPlacer;
+
+    @input
+    @hint("Start with the welcome card and paper placement (off = open straight on the authored sheet)")
+    onboardingEnabled: boolean = true;
 
     @input
     @hint("Seconds each transition banner stays up")
@@ -111,14 +136,29 @@ export class SteadyTraceMain extends BaseScriptComponent {
     private _syncStatus = "local";
     private _voiceAvailable = false;
     private _assignmentEntries = 0;
+    private _onboarding: OnboardingStepName = "done";
+    private _positiveNote = "";
+    private _placement: PaperPose | null = null;
+    private _searchShown: SearchState | null = null;
+    private _autoLocked = false;
+    private authoredRootPos: vec3 = vec3.zero();
+    private authoredRootRot: quat = quat.quatIdentity();
+    private guideLocal: vec3 = new vec3(0, -29.8, -32);
 
     // ------------------------------------------------------------------ lifecycle
 
     onAwake(): void {
         // Own-field setup only. Sibling ScriptComponents are not awake yet.
         this.refsOk = this.validateRefs();
+        const rt = this.getSceneObject().getTransform();
+        this.authoredRootPos = rt.getWorldPosition();
+        this.authoredRootRot = rt.getWorldRotation();
+        if (this.guideRenderer) this.guideLocal = this.guideRenderer.getSceneObject().getTransform().getLocalPosition();
         this.createEvent("OnStartEvent").bind(() => this.onStart());
-        this.createEvent("UpdateEvent").bind(() => this.tickTimers());
+        this.createEvent("UpdateEvent").bind(() => {
+            this.tickTimers();
+            this.tickOnboarding();
+        });
     }
 
     private validateRefs(): boolean {
@@ -156,12 +196,149 @@ export class SteadyTraceMain extends BaseScriptComponent {
         if (this.summaryUI) this.summaryUI.hideSummary();
         if (this.statusUI) this.statusUI.setRepCount(0);
 
+        if (this.useOnboarding()) {
+            this.beginOnboarding();
+            return;
+        }
+        this.beginSession();
+    }
+
+    /** The usual flow: open the first assignment on the (now placed) sheet. */
+    private beginSession(): void {
+        if (!this.session) return;
         const startIndex = Math.max(0, Math.min(this.startAssignmentIndex, this.session.assignmentCount - 1));
         if (startIndex !== 0) this.session.selectAssignment(startIndex);
         this.enterCurrentAssignment();
         print("[SteadyTrace] started — " + this.session.assignmentCount + " assignments, opening " + this.currentAssignmentId);
-
         if (this.autoSyncOnStart) this.sync();
+    }
+
+    // ------------------------------------------------------------------ onboarding (welcome → paper → session)
+
+    private useOnboarding(): boolean {
+        return this.onboardingEnabled && !!this.onboardingUI && !!this.paperPlacer;
+    }
+
+    private beginOnboarding(): void {
+        this._onboarding = "welcome";
+        this.setRigVisible(false);
+        this.prepareEditorSurface();
+        this._positiveNote = POSITIVE_NOTES[Math.floor(Math.random() * POSITIVE_NOTES.length)];
+        this.onboardingUI.onContinue.add(() => this.continueOnboarding());
+        this.onboardingUI.onStart.add(() => this.startFromPaper());
+        this.onboardingUI.showWelcome(this._positiveNote);
+        this.paperPlacer.setCardMode("head");
+        print("[SteadyTrace] onboarding: welcome — \"" + this._positiveNote + "\"");
+    }
+
+    /**
+     * Preview only: the stand-in table and sheet play the part of the real desk, so they must stay put
+     * when the rig moves onto the placed paper. Detach them from the root (keeping their world pose) and
+     * hand the stand-in paper's top plane to the placer to hit-test against.
+     */
+    private prepareEditorSurface(): void {
+        if (!this.isEditor()) return;
+        const root = this.getSceneObject();
+        for (let i = root.getChildrenCount() - 1; i >= 0; i--) {
+            const c = root.getChild(i);
+            if (c.name === "StandIns") c.setParentPreserveWorldTransform(null);
+        }
+        const top = this.guideRenderer.getSceneObject().getTransform().getWorldPosition().sub(new vec3(0, GUIDE_ABOVE_PAPER_CM, 0));
+        this.paperPlacer.setEditorSurface(top, EDITOR_TABLE_RADIUS_CM);
+        const f = this.authoredRootRot.multiplyVec3(new vec3(0, 0, -1));
+        this.paperPlacer.setEditorPaper(top, Math.atan2(-f.x, -f.z));
+    }
+
+    /** Welcome → "find your paper" (Continue button, or say Continue / Next). */
+    continueOnboarding(): void {
+        if (this._onboarding !== "welcome") return;
+        this._onboarding = "place";
+        this.playClick();
+        this.onboardingUI.showPlacePaper();
+        this._searchShown = null;
+        this.paperPlacer.startSearching();
+        this.paperPlacer.setCardMode("raised");
+        print("[SteadyTrace] onboarding: find your paper");
+    }
+
+    /**
+     * Lock the paper where the outline is and begin the usual flow. Called automatically once the outline
+     * has held still on the table (tickOnboarding), or right away by the Start button / saying Start.
+     */
+    startFromPaper(): void {
+        if (this._onboarding !== "place") return;
+        const pose = this.paperPlacer.lock();
+        this.onboardingUI.hide();
+        this.placeAndBegin(pose);
+    }
+
+    /** Test/demo hook: skip the welcome and use the authored sheet pose (the preview stand-in paper). */
+    skipOnboarding(): void {
+        if (this._onboarding === "done") return;
+        if (this._onboarding === "place") this.paperPlacer.lock();
+        if (this.onboardingUI) this.onboardingUI.hide();
+        if (this.paperPlacer) this.paperPlacer.setCardMode("hidden");
+        const guideWorld = this.authoredRootPos.add(this.authoredRootRot.multiplyVec3(this.guideLocal));
+        const f = this.authoredRootRot.multiplyVec3(new vec3(0, 0, -1));
+        this.placeAndBegin({
+            center: guideWorld.sub(new vec3(0, GUIDE_ABOVE_PAPER_CM, 0)),
+            yaw: Math.atan2(-f.x, -f.z),
+            onSurface: true,
+        });
+    }
+
+    /** Move the whole rig so GuideRoot lies on the paper, then start the session. */
+    private placeAndBegin(pose: PaperPose): void {
+        const rot = quat.angleAxis(pose.yaw, vec3.up());
+        const guideTarget = pose.center.add(new vec3(0, GUIDE_ABOVE_PAPER_CM, 0));
+        const rootPos = guideTarget.sub(rot.multiplyVec3(this.guideLocal));
+        const t = this.getSceneObject().getTransform();
+        t.setWorldRotation(rot);
+        t.setWorldPosition(rootPos);
+        this._placement = pose;
+        this._onboarding = "done";
+        this.setRigVisible(true);
+        if (this.session) this.session.restart(getTime()); // the session clock starts now, not at the welcome
+        this.playClick();
+        print("[SteadyTrace] onboarding: paper placed (" + (pose.onSurface ? "on the table" : "in front of you")
+            + ") — starting the session");
+        this.beginSession();
+    }
+
+    private tickOnboarding(): void {
+        if (this._onboarding !== "place" || !this.paperPlacer || !this.onboardingUI) return;
+        const p = this.paperPlacer;
+        const state: SearchState = p.withinReach ? "holding" : p.surfaceFound ? "far" : "searching";
+        if (state !== this._searchShown) {
+            this._searchShown = state;
+            this.onboardingUI.setSearchState(state);
+        }
+        if (p.readyToLock) {
+            print("[SteadyTrace] onboarding: paper held still — locking automatically");
+            this._autoLocked = true;
+            this.startFromPaper();
+        }
+    }
+
+    private setRigVisible(visible: boolean): void {
+        const root = this.getSceneObject();
+        for (let i = 0; i < root.getChildrenCount(); i++) {
+            const c = root.getChild(i);
+            if (RIG_CHILDREN.indexOf(c.name) >= 0) c.enabled = visible;
+        }
+    }
+
+    private isEditor(): boolean {
+        try {
+            return global.deviceInfoSystem.isEditor();
+        } catch (e) {
+            return true;
+        }
+    }
+
+    /** Session actions only run once the paper is placed. */
+    private isLive(): boolean {
+        return this.started && !!this.session && this._onboarding === "done";
     }
 
     /**
@@ -184,9 +361,12 @@ export class SteadyTraceMain extends BaseScriptComponent {
             isEditor = true;
         }
         if (isEditor) return;
-        const rootT = this.getSceneObject().getTransform();
-        rootT.setLocalPosition(vec3.zero());
-        rootT.setLocalRotation(quat.quatIdentity());
+        if (!this.useOnboarding()) {
+            // No placement step: anchor the sheet to the wearer's start pose.
+            const rootT = this.getSceneObject().getTransform();
+            rootT.setLocalPosition(vec3.zero());
+            rootT.setLocalRotation(quat.quatIdentity());
+        }
         const names = [ROOTS.table, ROOTS.sheet, ROOTS.chair, ROOTS.deskMat];
         const visit = (o: SceneObject) => {
             if (names.indexOf(o.name) >= 0) o.enabled = false;
@@ -222,7 +402,22 @@ export class SteadyTraceMain extends BaseScriptComponent {
             showMe: () => this.showMe(),
             thicker: () => this.thicker(),
             fade: () => this.fade(),
+            // Welcome: Continue / Next / Start move on; paper step: Start locks; session: the usual five.
+            start: () => {
+                if (this._onboarding === "welcome") this.continueOnboarding();
+                else this.startFromPaper();
+            },
+            continue: () => this.continueOnboarding(),
+            accepts: (cmd: string) => {
+                if (this._onboarding === "welcome") return cmd === "continue" || cmd === "next" || cmd === "start";
+                if (this._onboarding === "place") return cmd === "start";
+                return cmd !== "start" && cmd !== "continue";
+            },
             heard: (label: string) => {
+                if (this._onboarding !== "done") {
+                    if (this.onboardingUI) this.onboardingUI.flashHeard(label, HEARD_FLASH_SECONDS);
+                    return;
+                }
                 if (this.tableControlsUI) this.tableControlsUI.flashHeard(label, HEARD_FLASH_SECONDS);
             },
             partial: (text: string) => {
@@ -257,7 +452,11 @@ export class SteadyTraceMain extends BaseScriptComponent {
     // ------------------------------------------------------------------ public actions (LEAF API)
 
     next(): void {
-        if (!this.started || !this.session) return;
+        if (this._onboarding === "welcome") {
+            this.continueOnboarding();
+            return;
+        }
+        if (!this.isLive()) return;
         const result = this.session.next();
         if (result === "ignored") {
             print("[SteadyTrace] next ignored (phase=" + this.session.phase + ")");
@@ -293,7 +492,7 @@ export class SteadyTraceMain extends BaseScriptComponent {
     }
 
     back(): void {
-        if (!this.started || !this.session) return;
+        if (!this.isLive()) return;
         const result = this.session.back();
         if (result !== "steppedBack") {
             print("[SteadyTrace] back " + result + " (part " + (this.session.partIndex + 1) + ")");
@@ -306,7 +505,7 @@ export class SteadyTraceMain extends BaseScriptComponent {
     }
 
     showMe(): void {
-        if (!this.started || !this.session) return;
+        if (!this.isLive()) return;
         if (!this.session.recordShowMe()) {
             print("[SteadyTrace] show me ignored (no active part)");
             return;
@@ -317,19 +516,19 @@ export class SteadyTraceMain extends BaseScriptComponent {
     }
 
     setWidth(width: GuideWidth): void {
-        if (!this.started || !this.session) return;
+        if (!this.isLive()) return;
         this.session.setWidth(width);
         this.applyWidth();
     }
 
     thicker(): void {
-        if (!this.started || !this.session) return;
+        if (!this.isLive()) return;
         this.session.thicker();
         this.applyWidth();
     }
 
     setOpacity(value: number): void {
-        if (!this.started || !this.session) return;
+        if (!this.isLive()) return;
         const v = this.session.setOpacity(value);
         this.guideRenderer.setOpacity(v);
         if (this.controlsStripUI) this.controlsStripUI.setOpacity(v);
@@ -337,7 +536,7 @@ export class SteadyTraceMain extends BaseScriptComponent {
     }
 
     fade(): void {
-        if (!this.started || !this.session) return;
+        if (!this.isLive()) return;
         const v = this.session.fade();
         this.guideRenderer.setOpacity(v);
         if (this.controlsStripUI) this.controlsStripUI.setOpacity(v);
@@ -345,7 +544,7 @@ export class SteadyTraceMain extends BaseScriptComponent {
     }
 
     selectAssignment(index: number): void {
-        if (!this.started || !this.session) return;
+        if (!this.isLive()) return;
         if (index < 0 || index >= this.session.assignmentCount) {
             print("[SteadyTrace] select ignored: index " + index);
             return;
@@ -358,7 +557,7 @@ export class SteadyTraceMain extends BaseScriptComponent {
     }
 
     restart(): void {
-        if (!this.started || !this.session) return;
+        if (!this.isLive()) return;
         this.cancelTimers("transition");
         this.hideSummaryCard();
         this.session.restart(getTime());
@@ -369,7 +568,7 @@ export class SteadyTraceMain extends BaseScriptComponent {
 
     /** Layer 2: refresh the queue from Snap Cloud. Never blocks or breaks Layer 1. */
     sync(): void {
-        if (!this.started || !this.session) return;
+        if (!this.isLive()) return;
         const cloud = this.cloudSync;
         if (!cloud || !cloud.isConfigured) {
             this.setOffline("not configured");
@@ -492,6 +691,13 @@ export class SteadyTraceMain extends BaseScriptComponent {
     }
     get syncStatus(): string { return this._syncStatus; }
     get isStarted(): boolean { return this.started; }
+    /** "welcome" → "place" (find your paper) → "done" (session running on the placed sheet). */
+    get onboardingStep(): OnboardingStepName { return this._onboarding; }
+    get positiveNote(): string { return this._positiveNote; }
+    /** The locked paper pose (null until placed, or when onboarding is off). */
+    get placement(): PaperPose | null { return this._placement; }
+    /** true when the paper locked by itself (held still), not via Start. */
+    get autoLocked(): boolean { return this._autoLocked; }
 
     // ------------------------------------------------------------------ internals
 

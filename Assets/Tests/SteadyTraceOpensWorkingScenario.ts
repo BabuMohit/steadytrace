@@ -6,15 +6,17 @@ import {expect} from "Leaf.lspkg/Utils/common/Expect"
 import {findSceneObjectByName, sleep} from "Leaf.lspkg/Utils/common/Utils"
 import {buildTodaysSeries} from "../Scripts/SteadyTraceQueue"
 import {paperToLocal} from "../Scripts/SteadyTraceSceneContracts"
-import {childColor, getMain, guideChild, near, tlog, waitFor} from "./SteadyTraceLeafHelpers"
+import {childColor, getMain, guideChild, near, passOnboarding, tlog, waitFor} from "./SteadyTraceLeafHelpers"
 
 @component
 export class SteadyTraceOpensWorkingScenario extends Scenario {
   async run(): Promise<void> {
     const main = getMain()
-    expect(await waitFor(() => main.isStarted, 5000)).toBe(true)
+    // Past the welcome card and paper placement (c9 covers those), Assignment 1 opens on the sheet.
+    await passOnboarding(main)
+    expect(main.onboardingStep).toBe("done")
 
-    // No menu: the Lens opens straight into Assignment 1 with no summary card.
+    // No session menu: the sheet opens straight into Assignment 1 with no summary card.
     expect(main.summaryVisible).toBe(false)
     const summary = findSceneObjectByName("SummaryContent")
     tlog("SummaryContent enabled=" + (summary ? summary.isEnabledInHierarchy : "missing"))

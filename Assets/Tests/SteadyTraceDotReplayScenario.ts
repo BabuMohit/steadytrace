@@ -8,14 +8,14 @@
 import {Scenario} from "Leaf.lspkg/Scenarios/scenario/Scenario"
 import {expect} from "Leaf.lspkg/Utils/common/Expect"
 import {sleep} from "Leaf.lspkg/Utils/common/Utils"
-import {childColor, getMain, guideChild, tlog, waitFor} from "./SteadyTraceLeafHelpers"
+import {childColor, getMain, guideChild, passOnboarding, tlog, waitFor} from "./SteadyTraceLeafHelpers"
 
 @component
 export class SteadyTraceDotReplayScenario extends Scenario {
   async run(): Promise<void> {
     const main = getMain()
     const r = main.guideRenderer
-    expect(await waitFor(() => main.isStarted, 5000)).toBe(true)
+    await passOnboarding(main)
     main.selectAssignment(1)
     expect(main.currentAssignmentId).toBe("a2-sweep")
     const t0 = main.dotTravelCount

@@ -8,6 +8,12 @@ export interface VoiceHandlers {
   showMe: () => void;
   thicker: () => void;
   fade: () => void;
+  /** Onboarding: lock the paper and begin ("start", "begin"). */
+  start?: () => void;
+  /** Onboarding: move on from the welcome card ("continue", "ready", "okay"). */
+  continue?: () => void;
+  /** Whether a command is meaningful right now (e.g. Start only during onboarding). Default: all. */
+  accepts?: (cmd: string) => boolean;
   /** Called with a display label ("Next", "Show me", ...) just before a recognized command runs. */
   heard?: (label: string) => void;
   /** Called once if ASR reports an error after starting (voice then stops being offered). */
@@ -21,7 +27,7 @@ export interface VoiceHandlers {
 /** Throttle for logging live partial transcripts. */
 const PARTIAL_LOG_INTERVAL_S = 0.5;
 
-type VoiceCmd = "showMe" | "next" | "back" | "thicker" | "fade";
+type VoiceCmd = "showMe" | "next" | "back" | "thicker" | "fade" | "start" | "continue";
 
 /** What the confirmation flash shows for each command. */
 const LABELS: { [k in VoiceCmd]: string } = {
@@ -30,6 +36,8 @@ const LABELS: { [k in VoiceCmd]: string } = {
   back: "Back",
   thicker: "Thicker",
   fade: "Fade",
+  start: "Start",
+  continue: "Continue",
 };
 
 const COOLDOWN_S = 0.8;
@@ -42,6 +50,9 @@ const PATTERNS: { cmd: VoiceCmd; words: string[] }[] = [
   { cmd: "back", words: ["go back", "back", "previous"] },
   { cmd: "thicker", words: ["thicker", "wider", "thick"] },
   { cmd: "fade", words: ["fade", "fainter", "lighter"] },
+  // Onboarding only (gated by handlers.accepts): "restart" never matches " start " thanks to the padding.
+  { cmd: "start", words: ["start", "begin", "let's go", "lets go"] },
+  { cmd: "continue", words: ["continue", "ready", "okay", "ok"] },
 ];
 
 export class SteadyTraceVoice {
@@ -181,6 +192,13 @@ export class SteadyTraceVoice {
     let cmd: VoiceCmd | null = null;
     for (let i = 0; i < PATTERNS.length && cmd === null; i++) {
       const p = PATTERNS[i];
+      let ok = true;
+      try {
+        ok = !this.handlers.accepts || this.handlers.accepts(p.cmd);
+      } catch (err) {
+        ok = true;
+      }
+      if (!ok) continue;
       for (let j = 0; j < p.words.length; j++) {
         if (padded.indexOf(" " + p.words[j] + " ") >= 0) {
           cmd = p.cmd;

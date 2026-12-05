@@ -8,6 +8,7 @@ import {SteadyTraceSwitcherScenario} from "./SteadyTraceSwitcherScenario"
 import {SteadyTraceVoiceScenario} from "./SteadyTraceVoiceScenario"
 import {SteadyTraceDemoPenScenario} from "./SteadyTraceDemoPenScenario"
 import {SteadyTraceDotReplayScenario} from "./SteadyTraceDotReplayScenario"
+import {SteadyTraceOnboardingScenario} from "./SteadyTraceOnboardingScenario"
 
 @component
 export class LeafIndex extends BaseScriptComponent {
@@ -21,5 +22,6 @@ export class LeafIndex extends BaseScriptComponent {
     {id: "c6-voice-commands", typename: SteadyTraceVoiceScenario.getTypeName()},
     {id: "c7-demo-pen", typename: SteadyTraceDemoPenScenario.getTypeName()},
     {id: "c8-dot-look-and-replays", typename: SteadyTraceDotReplayScenario.getTypeName()},
+    {id: "c9-onboarding-place-paper", typename: SteadyTraceOnboardingScenario.getTypeName()},
   ]
 }

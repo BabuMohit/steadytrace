@@ -36,6 +36,9 @@
     fadeStep: false
     guideRenderer: false
     minOpacity: false
+    onboardingEnabled: false
+    onboardingUI: false
+    paperPlacer: false
     soundEnabled: false
     startAssignmentIndex: false
     statusUI: false
@@ -57,6 +60,9 @@
       statusUI: !<MappingBased.AssignableType_4> 00000000-0000-0000-0000-000000000000
       summaryUI: !<MappingBased.AssignableType_5> 00000000-0000-0000-0000-000000000000
       cloudSync: !<MappingBased.AssignableType_6> 00000000-0000-0000-0000-000000000000
+      onboardingUI: !<MappingBased.AssignableType_7> 00000000-0000-0000-0000-000000000000
+      paperPlacer: !<MappingBased.AssignableType_8> 00000000-0000-0000-0000-000000000000
+      onboardingEnabled: true
       bannerSeconds: !<float> 2.000000
       fadeStep: 0.250000
       minOpacity: 0.200000
@@ -74,6 +80,9 @@
     - // @input AssignableType_4 statusUI
     - // @input AssignableType_5 summaryUI
     - // @input AssignableType_6 cloudSync
+    - "// @input AssignableType_7 onboardingUI {\"hint\":\"Welcome + 'find your paper' card\"}"
+    - '// @input AssignableType_8 paperPlacer {"hint":"Gaze/World Query paper placement"}'
+    - '// @input bool onboardingEnabled = true {"hint":"Start with the welcome card and paper placement (off = open straight on the authored sheet)"}'
     - '// @input float bannerSeconds = 2 {"hint":"Seconds each transition banner stays up", "widget":"slider", "min":0.5, "max":5, "step":0.1}'
     - "// @input float fadeStep = 0.25 {\"hint\":\"Opacity removed by one 'Fade'\"}"
     - '// @input float minOpacity = 0.2 {"hint":"Opacity floor"}'

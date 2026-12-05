@@ -8,7 +8,8 @@
     - !<own> 1f14bc9b-8ffa-4bcc-a4b6-12ac244a3871
     - !<own> d7790003-78a7-4fe6-881a-fdf72e690b7c
     - !<own> 74dc3baf-0522-4484-9f82-5b04a05c1bd6
-    - !<own> 90c79177-a930-4769-9918-9c7ce20f7213
+    - !<own> d1fa6108-0e94-44db-8c69-21ac02252f51
+    - !<own> 90e60f7d-08a7-4ea5-a392-4547713e988d
   layers: !<Layers/267ee9a7-aff2-4f9d-9a49-f71214747d03>
     userLayers:
       - id: 1
@@ -502,6 +503,22 @@
   BlendNormals: false
   BlendShapes:
     {}
+- !<ScriptComponent/14f42b24-70b0-48f8-874b-67021ad95adc>
+  PrefabRemaps:
+    []
+  Name: MessagingBridge
+  Enabled: true
+  ScriptAsset: !<reference> 9aa407db-2872-4afc-a162-cf7faf2a0f29
+  ScriptInputsDefault:
+    {}
+  ScriptTypesDefault:
+    {}
+  ScriptInputs:
+    "":
+      {}
+  ScriptTypes:
+    "":
+      {}
 - !<SceneObject/181c239f-175e-4912-94fc-d37a2599b2d6>
   PrefabRemaps:
     []
@@ -733,6 +750,22 @@
     - !<own> 3a794764-c758-4d72-9d89-bf3ed978113f
   Components:
     []
+- !<ScriptComponent/27f3e08a-46fd-4304-bac8-00f45f3f98ba>
+  PrefabRemaps:
+    []
+  Name: SteadyTraceOnboardingUI
+  Enabled: true
+  ScriptAsset: !<reference> ead2cc94-beb6-424d-8ae3-4dd8594abab0
+  ScriptInputsDefault:
+    {}
+  ScriptTypesDefault:
+    {}
+  ScriptInputs:
+    "":
+      onboardingCardRoot: !<reference.SceneObject> 30f41fba-b53b-4c60-8015-914c173a503d
+  ScriptTypes:
+    "":
+      {}
 - !<Skin/28e05826-1521-46fa-a54c-80f2957ec80c>
   PrefabRemaps:
     []
@@ -803,6 +836,21 @@
     - !<own> a7da4af4-3d84-4acd-a31e-920a56b4c5c8
   Components:
     []
+- !<SceneObject/30f41fba-b53b-4c60-8015-914c173a503d>
+  PrefabRemaps:
+    []
+  Name: OnboardingCard
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    - !<own> 27f3e08a-46fd-4304-bac8-00f45f3f98ba
 - !<RenderMeshVisual/335c5f8b-2917-49e8-8af5-220696e9bc09>
   PrefabRemaps:
     []
@@ -1961,21 +2009,21 @@
     - !<own> 8cb3dd13-6ebf-41e6-9a23-94a69dd96f87
   Components:
     []
-- !<SceneObject/90c79177-a930-4769-9918-9c7ce20f7213>
+- !<SceneObject/90e60f7d-08a7-4ea5-a392-4547713e988d>
   PrefabRemaps:
     []
-  Name: LEAF Plugin Bridge
+  Name: Onboarding
   Enabled: true
   Layers: 1
   LocalTransform: !<TransformEntity>
-    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Position: {x: -109.199997, y: -96.000000, z: -245.000000}
     Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
     Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
     HasSegmentScaleCompensation: false
   Children:
-    []
+    - !<own> 30f41fba-b53b-4c60-8015-914c173a503d
   Components:
-    - !<own> c31a9f99-043c-4d31-a88a-4aed4a4c5568
+    - !<own> fe5e1bd1-fa37-4805-8c08-3f0fa54a15de
 - !<ScriptComponent/92f44b1e-683d-4143-8108-94cd818bee12>
   PrefabRemaps:
     []
@@ -2490,22 +2538,6 @@
     []
   Components:
     []
-- !<ScriptComponent/c31a9f99-043c-4d31-a88a-4aed4a4c5568>
-  PrefabRemaps:
-    []
-  Name: MessagingBridge
-  Enabled: true
-  ScriptAsset: !<reference> 9aa407db-2872-4afc-a162-cf7faf2a0f29
-  ScriptInputsDefault:
-    {}
-  ScriptTypesDefault:
-    {}
-  ScriptInputs:
-    "":
-      {}
-  ScriptTypes:
-    "":
-      {}
 - !<ScriptComponent/c8e031d3-a8a1-468a-a419-427f8556de4c>
   PrefabRemaps:
     []
@@ -2695,6 +2727,21 @@
     - !<own> bb9036be-541f-49e7-9554-c297d354da21
   Components:
     []
+- !<SceneObject/d1fa6108-0e94-44db-8c69-21ac02252f51>
+  PrefabRemaps:
+    []
+  Name: LEAF Plugin Bridge
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    - !<own> 14f42b24-70b0-48f8-874b-67021ad95adc
 - !<ScriptComponent/d3e2fbc5-8795-4913-9af6-c8626f8e6d9c>
   PrefabRemaps:
     []
@@ -3064,6 +3111,7 @@
   Enabled: true
   ScriptAsset: !<reference> 799aada5-8cf4-4e22-93b1-ae86110b2557
   ScriptInputsDefault:
+    onboardingEnabled: true
     bannerSeconds: true
     fadeStep: true
     minOpacity: true
@@ -3081,6 +3129,9 @@
       statusUI: !<MappingBased.AssignableType_4> 1da4988d-0bd2-41db-81d9-923dec21c5ff
       summaryUI: !<MappingBased.AssignableType_5> 371b8ca8-edef-436a-a0a2-61101c7e7623
       cloudSync: !<MappingBased.AssignableType_6> 5b67bd2a-1d38-469c-9319-1eb85aec4d09
+      onboardingUI: !<MappingBased.AssignableType_7> 27f3e08a-46fd-4304-bac8-00f45f3f98ba
+      paperPlacer: !<MappingBased.AssignableType_8> fe5e1bd1-fa37-4805-8c08-3f0fa54a15de
+      onboardingEnabled: true
       bannerSeconds: !<float> 2.000000
       fadeStep: 0.250000
       minOpacity: 0.200000
@@ -3232,6 +3283,24 @@
     - !<own> 2dae2a27-8ce6-466a-8bff-622195c1b3a8
   Components:
     []
+- !<ScriptComponent/fe5e1bd1-fa37-4805-8c08-3f0fa54a15de>
+  PrefabRemaps:
+    []
+  Name: SteadyTracePaperPlacer
+  Enabled: true
+  ScriptAsset: !<reference> 8ea62c23-589f-45d3-a159-58ee17b45b2a
+  ScriptInputsDefault:
+    {}
+  ScriptTypesDefault:
+    {}
+  ScriptInputs:
+    "":
+      cameraObject: !<reference.SceneObject> 00000000-0000-0065-0000-000000000064
+      outlineMaterial: !<reference.Material> 8a398f46-56cd-44f1-af6b-81820755f1d2
+      cardRoot: !<reference.SceneObject> 30f41fba-b53b-4c60-8015-914c173a503d
+  ScriptTypes:
+    "":
+      {}
 - !<SceneObject/fe93d992-1114-4f1f-8bef-0a0bbd75747d>
   PrefabRemaps:
     []

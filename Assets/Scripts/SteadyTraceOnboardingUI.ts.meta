@@ -1,0 +1,47 @@
+- !<AssetImportMetadata/f197f7f9-eea5-431f-ba52-a268c47aa0a9>
+  ImportedAssetIds:
+    TypeScriptAsset: !<reference> ead2cc94-beb6-424d-8ae3-4dd8594abab0
+  ImporterName: TypeScriptAssetImporter
+  PrimaryAsset: !<reference> ead2cc94-beb6-424d-8ae3-4dd8594abab0
+  PackageType: NotAPackage
+  LegacyPackagePolicy: ~
+  ExtraData:
+    {}
+  AssetDataMap:
+    TypeScriptAsset: !<own> 99968923-16b9-4e22-84f7-74b2afd5c4c7
+  DependentFiles:
+    []
+  ImporterSettings: !<AssetImporterSettings>
+    {}
+  CompressionSettings: !<own> 00000000-0000-0000-0000-000000000000
+- !<TypeScriptAssetData/99968923-16b9-4e22-84f7-74b2afd5c4c7>
+  SvgIcon: ""
+  SetupScript:
+    code: ""
+  Description: ""
+  VersionMajor: 0
+  VersionMinor: 0
+  VersionPatch: 0
+  VersionPrerelease: ""
+  UpdateOrder: 0
+  RunInEditor: false
+  ComponentUid: 8ec77df0-0a11-4dc3-ab9d-b3ddf4e7f93d
+  ExportUid: 00000000-0000-0000-0000-000000000000
+  PackagePolicy: CanBeUnpacked
+  ScriptInputsHidden:
+    onboardingCardRoot: false
+  ScriptTypesHidden:
+    {}
+  ReadMe: !<reference> 00000000-0000-0000-0000-000000000000
+  DeclarationFile: !<reference> 00000000-0000-0000-0000-000000000000
+  Tags:
+    []
+  Attachments:
+    []
+  DefaultScriptInputs:
+    - onboardingCardRoot: !<reference.SceneObject> 00000000-0000-0000-0000-000000000000
+  ScriptTypes:
+    -
+      {}
+  InputLines:
+    - // @input SceneObject onboardingCardRoot
