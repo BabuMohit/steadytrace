@@ -2464,6 +2464,7 @@
     deviceImageSmallerDimension: true
     maxDataUrlChars: true
     enabledCapture: true
+    forceVector: true
   ScriptTypesDefault:
     {}
   ScriptInputs:
@@ -2475,6 +2476,8 @@
       deviceImageSmallerDimension: !<float> 480.000000
       maxDataUrlChars: !<float> 70000.000000
       enabledCapture: true
+      demoPen: !<reference.ScriptComponent> a06c6873-21e7-4bbf-bde9-ee6086dc10a3
+      forceVector: false
   ScriptTypes:
     "":
       {}

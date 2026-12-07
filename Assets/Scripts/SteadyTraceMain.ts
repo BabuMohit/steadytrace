@@ -15,7 +15,7 @@ import { SteadyTraceControlsStripUI } from "./SteadyTraceControlsStripUI";
 import { SteadyTraceStatusUI } from "./SteadyTraceStatusUI";
 import { SteadyTraceSummaryUI } from "./SteadyTraceSummaryUI";
 import { SteadyTraceCloudSync } from "./SteadyTraceCloudSync";
-import { SteadyTraceSnapshot } from "./SteadyTraceSnapshot";
+import { PaperStroke, SteadyTraceSnapshot } from "./SteadyTraceSnapshot";
 import { SteadyTraceSession } from "./SteadyTraceState";
 import { buildTodaysSeries } from "./SteadyTraceQueue";
 import { SteadyTraceAudioController } from "./SteadyTraceAudioController";
@@ -930,7 +930,7 @@ export class SteadyTraceMain extends BaseScriptComponent {
         };
         this._pendingLogs.push(row);
         print("[SteadyTrace] completion logged: " + JSON.stringify(row));
-        this.captureSnapshot(row);
+        this.captureSnapshot(row, a);
         if (!cloud || a.portal_id === undefined) return;
         try {
             if (!cloud.isConfigured) return;
@@ -945,13 +945,19 @@ export class SteadyTraceMain extends BaseScriptComponent {
 
     /**
      * Picture of the drawing for this row, taken now (the guide is only just starting its fade). Runs in the
-     * background: completion never waits for it, and any failure or timeout leaves snapshot_url null.
+     * background: completion never waits for it. If the camera / render-target picture can't be had, the
+     * snapshot falls back to a vector drawing of the guide + ink; only if that fails too is snapshot_url null.
      */
-    private captureSnapshot(row: SessionLogRow): void {
+    private captureSnapshot(row: SessionLogRow, a: Assignment): void {
         if (!this.snapshot || isNull(this.snapshot)) return;
         try {
+            const guide: PaperStroke[] = [];
+            for (const part of a.parts || []) {
+                const strokes = part.strokes && part.strokes.length > 0 ? part.strokes : [part.points || []];
+                for (const st of strokes) guide.push(st);
+            }
             let p: Promise<void> | null = null;
-            p = this.snapshot.capture().then((url: string | null) => {
+            p = this.snapshot.capture(guide).then((url: string | null) => {
                 row.snapshot_url = url;
             }, () => { /* resolved null already */ }).then(() => {
                 this._snapshotsInFlight = this._snapshotsInFlight.filter((q) => q !== p);

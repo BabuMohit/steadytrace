@@ -97,6 +97,15 @@ export class SteadyTraceDemoPen extends BaseScriptComponent {
     get inkPointCount(): number { return this._inkPoints; }
     get penVisible(): boolean { return this.penRoot !== null && this.penRoot.enabled; }
 
+    /** Every ink stroke (finished + in progress) in paper coords (u across, v down from the far edge). */
+    inkStrokesUV(): { u: number; v: number }[][] {
+        const all = this.current ? this.strokes.concat([this.current]) : this.strokes;
+        return all.map((s) => s.pts.map((p) => ({
+            u: p.x / PAPER_WIDTH_CM + 0.5,
+            v: p.z / PAPER_HEIGHT_CM + 0.5,
+        })));
+    }
+
     /**
      * Draw from paper coords (u,v in 0..1) — the same ink path a mouse press uses. The pen is shown
      * touching the paper at that point for a moment, so scripted demos/tests look like the mouse ones.

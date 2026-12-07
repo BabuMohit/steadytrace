@@ -67,12 +67,17 @@ export class SteadyTraceCompletionScenario extends Scenario {
   async run(): Promise<void> {
     // Run with sync unconfigured (whatever credentials the scene holds): finished rows must stay on the
     // device, and the test never writes to the real portal.
-    const cloud = getMain().cloudSync
+    // The camera / render-target picture is made to fail, so every row must get the vector SVG fallback
+    // (c10 covers the normal JPEG path).
+    const main = getMain()
+    const cloud = main.cloudSync
     if (cloud) cloud.useTestTransport({request: () => Promise.resolve(null)}, {patientCode: "", supabaseUrl: "", anonKey: ""})
+    if (main.snapshot) main.snapshot.testFailCapture = true
     try {
       await this.steps()
     } finally {
       if (cloud) cloud.useTestTransport(null)
+      if (main.snapshot) main.snapshot.testFailCapture = false
     }
   }
 
@@ -157,7 +162,9 @@ export class SteadyTraceCompletionScenario extends Scenario {
     expect(await waitFor(() => main.snapshotsInFlight === 0, 9000)).toBe(true)
     const snaps = main.pendingSessionLogs.map((r) => r.snapshot_url)
     tlog("kept rows snapshot sizes: " + snaps.map((u) => (u ? u.length : 0)).join(","))
-    expect(snaps.every((u) => typeof u === "string" && u.indexOf("data:image/jpeg;base64,") === 0 && u.length <= 70000)).toBe(true)
+    // Capture failure was simulated: each row carries the vector fallback, never null.
+    expect(snaps.every((u) => typeof u === "string" && u.indexOf("data:image/svg+xml;base64,") === 0 && u.length <= 70000)).toBe(true)
+    expect(main.snapshot.lastStatus.indexOf("ok vector") === 0).toBe(true)
 
     // ---- Restart (real UI) -> A1, counters reset.
     await ui.tap("RestartButton", 500)

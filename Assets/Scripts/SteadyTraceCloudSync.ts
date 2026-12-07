@@ -136,6 +136,8 @@ export class SteadyTraceCloudSync extends BaseScriptComponent {
             if (!rows || rows.length === 0) return true;
             if (!this.ready()) return false;
             const url = this.baseUrl() + "/rest/v1/" + this.sessionLogsTable;
+            print("[SteadyTrace] sync: POST /rest/v1/" + this.sessionLogsTable + " " + rows.length
+                + " row(s), snapshot_url chars=[" + rows.map((r) => snapshotInfo(r.snapshot_url)).join(", ") + "]");
             let res = await this.request(url, "POST", JSON.stringify(rows), { "Prefer": "return=minimal" });
             if (res && res.status === 400 && (res.text || "").indexOf("snapshot_url") >= 0) {
                 // Portal without the snapshot_url column yet: store the log without the picture.
@@ -318,4 +320,11 @@ export class SteadyTraceCloudSync extends BaseScriptComponent {
     private trim(s: string): string {
         return (s || "").trim();
     }
+}
+
+/** "7031 jpeg" / "2140 svg" / "null" — for the session_logs POST log line. */
+function snapshotInfo(url: string | null | undefined): string {
+    if (!url) return "null";
+    const kind = url.indexOf("data:image/jpeg") === 0 ? "jpeg" : url.indexOf("data:image/svg+xml") === 0 ? "svg" : "other";
+    return url.length + " " + kind;
 }

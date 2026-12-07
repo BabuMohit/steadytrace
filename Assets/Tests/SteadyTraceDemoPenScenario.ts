@@ -9,6 +9,7 @@ import {expect} from "Leaf.lspkg/Utils/common/Expect"
 import {findSceneObjectByName, sleep} from "Leaf.lspkg/Utils/common/Utils"
 import {getMain, tlog, waitFor, waitForReadyAndResting} from "./SteadyTraceLeafHelpers"
 import {SteadyTraceDemoPen} from "../Scripts/SteadyTraceDemoPen"
+import {PaperStroke} from "../Scripts/SteadyTraceSnapshot"
 
 function getPen(): SteadyTraceDemoPen {
   const o = findSceneObjectByName("DemoPen (preview only)")
@@ -101,5 +102,30 @@ export class SteadyTraceDemoPenScenario extends Scenario {
     pen.beginStrokeAt(0.9, 0.3) // rest the pen on the paper at the end of the stroke
     pen.endStroke()
     tlog("pen: demo stroke drawn on assignment 2, strokes=" + pen.strokeCount)
+
+    // ---- Vector snapshot fallback: A4 SVG with the paper, the faint cyan guide and this ink.
+    const snap = main.snapshot
+    expect(!!snap).toBe(true)
+    const guide: PaperStroke[] = [[{u: 0.2, v: 0.2}, {u: 0.5, v: 0.25}, {u: 0.8, v: 0.2}]]
+    snap.forceVector = true
+    let url: string | null = null
+    try {
+      url = await snap.capture(guide)
+    } finally {
+      snap.forceVector = false
+    }
+    const prefix = "data:image/svg+xml;base64,"
+    tlog("vector snapshot: " + (url ? url.length : 0) + " chars, status=" + snap.lastStatus
+      + " guide=" + snap.lastVectorGuideStrokes + " ink=" + snap.lastVectorInkStrokes)
+    expect(url !== null && url.indexOf(prefix) === 0 && url.length <= 70000).toBe(true)
+    expect(snap.lastVectorGuideStrokes).toBe(1)
+    expect(snap.lastVectorInkStrokes).toBe(1) // the sweep (the single-point pen rest draws no line)
+    const bytes = Base64.decode(url!.substring(prefix.length))
+    let svg = ""
+    for (let i = 0; i < bytes.length; i++) svg += String.fromCharCode(bytes[i])
+    expect(svg.indexOf('viewBox="0 0 210 297"') >= 0).toBe(true)
+    expect(svg.indexOf("#E6E2DA") >= 0 && svg.indexOf("#00F0FF") >= 0 && svg.indexOf("#1E222A") >= 0).toBe(true)
+    expect(svg.split("<path").length - 1).toBe(2)
+    tlog("vector snapshot svg head: " + svg.substring(0, 160))
   }
 }

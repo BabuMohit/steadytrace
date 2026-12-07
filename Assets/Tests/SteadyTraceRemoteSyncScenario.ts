@@ -193,10 +193,11 @@ export class SteadyTraceRemoteSyncScenario extends Scenario {
         expect(typeof r.duration_seconds === "number" && r.duration_seconds >= 0).toBe(true)
         expect(Object.keys(r).sort().join(",")).toBe(
           "assignment_id,assignment_title,duration_seconds,mood,parts_completed,patient_code,replays_used,snapshot_url")
-        // The drawing snapshot: a small JPEG data URL, or null when the picture could not be taken.
+        // The drawing snapshot: always present in Preview — the render-target JPEG, or the vector SVG fallback.
         const snap = r.snapshot_url
-        expect(snap === null || (typeof snap === "string" && snap.indexOf("data:image/jpeg;base64,") === 0
-          && snap.length > 200 && snap.length <= 70000)).toBe(true)
+        expect(typeof snap === "string" && (snap.indexOf("data:image/jpeg;base64,") === 0
+          || snap.indexOf("data:image/svg+xml;base64,") === 0)
+          && snap.length > 200 && snap.length <= 70000).toBe(true)
         expect(r.clinician_note === undefined).toBe(true) // clinician-only column, never written by the Lens
       }
       const shots = rows.filter((r) => typeof r.snapshot_url === "string").length

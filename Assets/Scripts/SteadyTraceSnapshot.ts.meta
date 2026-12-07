@@ -30,8 +30,10 @@
   PackagePolicy: CanBeUnpacked
   ScriptInputsHidden:
     cameraModule: false
+    demoPen: false
     deviceImageSmallerDimension: false
     enabledCapture: false
+    forceVector: false
     maxDataUrlChars: false
     paperFrame: false
     previewWidthPx: false
@@ -52,6 +54,8 @@
       deviceImageSmallerDimension: !<float> 480.000000
       maxDataUrlChars: !<float> 70000.000000
       enabledCapture: true
+      demoPen: !<reference.ScriptComponent> 00000000-0000-0000-0000-000000000000
+      forceVector: false
   ScriptTypes:
     -
       {}
@@ -63,3 +67,5 @@
     - '// @input float deviceImageSmallerDimension = 480 {"hint":"SPECS camera frame: smaller side in pixels"}'
     - '// @input float maxDataUrlChars = 70000 {"hint":"Largest data URL sent (characters); ~70k chars is ~50 KB of JPEG"}'
     - // @input bool enabledCapture = true
+    - '// @input Component.ScriptComponent demoPen {"hint":"Demo pen (Preview): its ink strokes go into the vector fallback picture"}'
+    - '// @input bool forceVector {"hint":"Skip the camera / render target and always send the vector SVG (testing)"}'
