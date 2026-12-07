@@ -5,6 +5,8 @@
 //  * Status_Banner (15 x 3 cm, ~55 cm view, standing beyond the paper's far edge):
 //    a "BannerContent" host carrying a dim RoundedRectangle card + soft-white raw
 //    Text. The host starts disabled; showBanner/hideBanner toggle it.
+//  * Doctor note (15 x 2.4 cm, just below the banner on the same root): the
+//    clinician's note for the current assignment, shown by showNote/hideNote.
 //
 // Passive view: renders what Main pushes, owns no timers, no domain state, no
 // colliders/interactables, emits no events. Roots are never disabled.
@@ -28,6 +30,15 @@ const REP_TEXT = new vec4(0.961, 0.969, 0.98, 1)
 const SOFT_WHITE = new vec4(0.92, 0.95, 0.97, 1)
 const BANNER_CARD_COLOR = new vec4(0.16, 0.17, 0.18, 0.5)
 
+/** Doctor note: a lighter, smaller card right under the banner (gap 0.4 cm). */
+const NOTE_SIZE = new vec2(15, 2.4)
+const NOTE_GAP_CM = 0.4
+const NOTE_VIEW_CM = 70
+const NOTE_ROLE: TextRole = "Body"
+const NOTE_CARD_COLOR = new vec4(0.16, 0.17, 0.18, 0.4)
+/** Warm accent so the note reads as "from your therapist", distinct from the system banner. */
+const NOTE_TEXT = new vec4(1.0, 0.86, 0.6, 1)
+
 @component
 export class SteadyTraceStatusUI extends BaseScriptComponent {
   @input
@@ -42,10 +53,14 @@ export class SteadyTraceStatusUI extends BaseScriptComponent {
   private repCount: number = 0
   private bannerText: string = ""
   private bannerVisible: boolean = false
+  private noteText: string = ""
+  private noteVisible: boolean = false
 
   private repText: Text | null = null
   private bannerTextComp: Text | null = null
   private bannerContent: SceneObject | null = null
+  private noteTextComp: Text | null = null
+  private noteContent: SceneObject | null = null
 
   onAwake(): void {
     const repRoot = this.resolveRoot(this.repCounterRoot, REP_ROOT_NAME)
@@ -56,6 +71,7 @@ export class SteadyTraceStatusUI extends BaseScriptComponent {
 
     this.applyRepCount()
     this.applyBanner()
+    this.applyNote()
   }
 
   // ─── Public API (fixed) ────────────────────────────────────────────────
@@ -76,7 +92,27 @@ export class SteadyTraceStatusUI extends BaseScriptComponent {
     this.applyBanner()
   }
 
+  /** Clinician's note for the current assignment, shown under the banner. Empty text hides it. */
+  public showNote(text: string): void {
+    this.noteText = text ?? ""
+    this.noteVisible = this.noteText.length > 0
+    this.applyNote()
+  }
+
+  public hideNote(): void {
+    this.noteVisible = false
+    this.applyNote()
+  }
+
   // ─── LEAF getters ─────────────────────────────────────────────────────
+
+  public getNoteText(): string {
+    return this.noteText
+  }
+
+  public isNoteVisible(): boolean {
+    return this.noteVisible
+  }
 
   public getRepCount(): number {
     return this.repCount
@@ -118,6 +154,18 @@ export class SteadyTraceStatusUI extends BaseScriptComponent {
     this.bannerContent = host
     this.bannerTextComp = t
     host.enabled = false // starts hidden; root stays enabled
+
+    // Doctor note: its own host directly below the banner card.
+    const noteY = -(BANNER_SIZE.y / 2 + NOTE_GAP_CM + NOTE_SIZE.y / 2)
+    const noteHost = obj(root, "DoctorNoteContent", new vec3(0, noteY, 0))
+    makeCardRect(noteHost, NOTE_SIZE.x, NOTE_SIZE.y, {cornerRadius: 0.8, color: NOTE_CARD_COLOR})
+    const n = dynamicText(noteHost, "", NOTE_ROLE, NOTE_SIZE.x - 1.0, NOTE_SIZE.y, NOTE_TEXT)
+    applyTextRole(n, NOTE_ROLE, NOTE_VIEW_CM)
+    ;(n as Text & {weight?: number}).weight = 600
+    n.getSceneObject().name = "DoctorNoteText"
+    this.noteContent = noteHost
+    this.noteTextComp = n
+    noteHost.enabled = false
   }
 
   // ─── Apply cached state ───────────────────────────────────────────────
@@ -134,6 +182,15 @@ export class SteadyTraceStatusUI extends BaseScriptComponent {
     }
     if (this.bannerContent && !isNull(this.bannerContent)) {
       this.bannerContent.enabled = this.bannerVisible
+    }
+  }
+
+  private applyNote(): void {
+    if (this.noteTextComp && !isNull(this.noteTextComp)) {
+      this.noteTextComp.text = this.noteText
+    }
+    if (this.noteContent && !isNull(this.noteContent)) {
+      this.noteContent.enabled = this.noteVisible
     }
   }
 

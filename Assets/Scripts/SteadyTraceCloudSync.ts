@@ -13,6 +13,10 @@ import { normalizeQueue } from "./SteadyTraceQueue";
 
 const TIMEOUT = "__steadytrace_timeout__";
 
+/** Columns of the live `assignments` table (Clinician Portal schema). Normalised by normalizeQueue(). */
+const ASSIGNMENT_COLUMNS = "id,patient_code,title,clinical_framework,template_type,parts_json,image_url,"
+    + "guide_width,default_opacity,step_order,is_active,status,doctor_note";
+
 @component
 export class SteadyTraceCloudSync extends BaseScriptComponent {
     @input patientCode: string = "";
@@ -66,7 +70,7 @@ export class SteadyTraceCloudSync extends BaseScriptComponent {
             if (!this.ready()) return null;
             const url = this.baseUrl() + "/rest/v1/" + this.assignmentsTable
                 + "?patient_code=eq." + encodeURIComponent(this.trim(this.patientCode))
-                + "&is_active=eq.true&order=step_order.asc&select=*";
+                + "&is_active=eq.true&order=step_order.asc&select=" + ASSIGNMENT_COLUMNS;
             const res = await this.request(url, "GET", null, {});
             if (!res) return null;
             if (!this.isOk(res.status)) {

@@ -931,7 +931,7 @@
   Enabled: true
   ScriptAsset: !<reference> 917e4031-aa0f-45cc-8256-8b9ed62ced3c
   ScriptInputsDefault:
-    palmCursorIcon: true
+    {}
   ScriptTypesDefault:
     {}
   ScriptInputs:
@@ -943,7 +943,7 @@
       arrowForwardIcon: !<reference.Texture> 7c625408-bfe6-4909-8493-cdbe22d50d52
       replayIcon: !<reference.Texture> eac0760e-240a-4e35-b614-fe7b97809449
       micIcon: !<reference.Texture> 1318c4e5-eae5-4a41-b228-35209f2fb22b
-      palmCursorIcon: !<reference.Texture> 00000000-0000-0000-0000-000000000000
+      palmCursorIcon: !<reference.Texture> 61e0e965-dec1-4b7b-9e7d-f3ceb960d229
   ScriptTypes:
     "":
       {}

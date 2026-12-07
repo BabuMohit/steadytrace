@@ -1,7 +1,7 @@
 /**
  * SteadyTraceQueue — today's bundled assignment series + Layer 2 row normalisation.
  *
- * Owns: pure data. Builds the four built-in Assignments (paper coords) and validates /
+ * Owns: pure data. Builds the three built-in Assignments (paper coords) and validates /
  * normalises raw Layer 2 rows into Assignments.
  * Must not: touch the scene, hold state, call requireAsset, or throw from normalizeQueue.
  */
@@ -255,6 +255,19 @@ function isFiniteNumber(x: any): boolean {
     return typeof x === "number" && isFinite(x);
 }
 
+function toNum(x: any): any {
+    return typeof x === "string" ? parseFloat(x) : x;
+}
+
+/** A point is [u, v], {u, v} or {x, y} (all 0..1; v / y run from the far / top edge to the near edge). */
+function isPointLike(raw: any): boolean {
+    if (Array.isArray(raw)) {
+        return raw.length >= 2 && !Array.isArray(raw[0]) && (typeof raw[0] !== "object" || raw[0] === null);
+    }
+    return raw !== null && typeof raw === "object"
+        && (("u" in raw && "v" in raw) || ("x" in raw && "y" in raw));
+}
+
 function parsePoint(raw: any): PaperPoint | null {
     let u: any;
     let v: any;
@@ -262,111 +275,214 @@ function parsePoint(raw: any): PaperPoint | null {
         u = raw[0];
         v = raw[1];
     } else if (raw !== null && typeof raw === "object") {
-        u = raw.u;
-        v = raw.v;
+        u = raw.u !== undefined ? raw.u : raw.x;
+        v = raw.v !== undefined ? raw.v : raw.y;
     } else {
         return null;
     }
-    u = typeof u === "string" ? parseFloat(u) : u;
-    v = typeof v === "string" ? parseFloat(v) : v;
+    u = toNum(u);
+    v = toNum(v);
     if (!isFiniteNumber(u) || !isFiniteNumber(v)) {
         return null;
     }
     return { u: clamp(u, 0, 1), v: clamp(v, 0, 1) };
 }
 
-function parseParts(raw: any): GuidePart[] {
-    let src: any = raw;
-    if (typeof src === "string") {
-        try {
-            src = JSON.parse(src);
-        } catch (e) {
-            return [];
+function parseJson(raw: any): any {
+    if (typeof raw !== "string") {
+        return raw;
+    }
+    try {
+        return JSON.parse(raw);
+    } catch (e) {
+        return null;
+    }
+}
+
+function parseStroke(raw: any): PaperPoint[] {
+    const out: PaperPoint[] = [];
+    if (!Array.isArray(raw)) {
+        return out;
+    }
+    for (const rp of raw) {
+        const pp = parsePoint(rp);
+        if (pp) {
+            out.push(pp);
         }
+    }
+    return out;
+}
+
+/**
+ * Point list -> strokes. Accepts one stroke (Point[]) or several (Point[][]); strokes with fewer than
+ * two points are dropped. Each stroke stays separate: nothing joins one stroke's end to the next start.
+ */
+function parseStrokes(raw: any): PaperPoint[][] {
+    const src = parseJson(raw);
+    if (!Array.isArray(src) || src.length === 0) {
+        return [];
+    }
+    let first: any = null;
+    for (const el of src) {
+        if (el !== null && el !== undefined) {
+            first = el;
+            break;
+        }
+    }
+    const multi = Array.isArray(first) && !isPointLike(first);
+    const strokes: PaperPoint[][] = [];
+    if (multi) {
+        for (const s of src) {
+            const pts = parseStroke(parseJson(s));
+            if (pts.length >= 2) {
+                strokes.push(pts);
+            }
+        }
+    } else {
+        const pts = parseStroke(src);
+        if (pts.length >= 2) {
+            strokes.push(pts);
+        }
+    }
+    return strokes;
+}
+
+function parseTargets(raw: any): GuideTarget[] {
+    const targets: GuideTarget[] = [];
+    if (!Array.isArray(raw)) {
+        return targets;
+    }
+    for (const rt of raw) {
+        const tp = parsePoint(rt);
+        if (tp && rt && (typeof rt.label === "string" || typeof rt.label === "number")) {
+            targets.push({ u: tp.u, v: tp.v, label: String(rt.label) });
+        }
+    }
+    return targets;
+}
+
+/**
+ * One part. Accepted shapes:
+ *   {label?, points: Point[] | Point[][], targets?}   {label?, strokes: Point[][], targets?}
+ *   Point[]   (a single-stroke part)                   Point[][]   (a multi-stroke part)
+ */
+function parsePart(raw: any): GuidePart | null {
+    const p = parseJson(raw);
+    let strokes: PaperPoint[][] = [];
+    let label: any = undefined;
+    let targets: any = undefined;
+    if (Array.isArray(p)) {
+        strokes = parseStrokes(p);
+    } else if (p !== null && typeof p === "object") {
+        strokes = parseStrokes(p.strokes !== undefined ? p.strokes : p.points);
+        label = p.label;
+        targets = p.targets;
+    }
+    if (strokes.length === 0) {
+        return null;
+    }
+    const points: PaperPoint[] = [];
+    for (const s of strokes) {
+        for (const pt of s) {
+            points.push(pt);
+        }
+    }
+    const part: GuidePart = { points: points };
+    if (strokes.length > 1) {
+        part.strokes = strokes;
+    }
+    if (typeof label === "string") {
+        part.label = label;
+    }
+    const t = parseTargets(targets);
+    if (t.length > 0) {
+        part.targets = t;
+    }
+    return part;
+}
+
+/** parts_json / parts: a JSON string or array of parts (or an object wrapping one under `parts`). */
+function parseParts(raw: any): GuidePart[] {
+    let src: any = parseJson(raw);
+    if (src !== null && typeof src === "object" && !Array.isArray(src) && Array.isArray(src.parts)) {
+        src = src.parts;
     }
     if (!Array.isArray(src)) {
         return [];
     }
     const parts: GuidePart[] = [];
     for (const p of src) {
-        if (p === null || typeof p !== "object") {
-            continue;
+        const part = parsePart(p);
+        if (part) {
+            parts.push(part);
         }
-        let pts: any = p.points;
-        if (typeof pts === "string") {
-            try {
-                pts = JSON.parse(pts);
-            } catch (e) {
-                continue;
-            }
-        }
-        if (!Array.isArray(pts)) {
-            continue;
-        }
-        const points: PaperPoint[] = [];
-        for (const rp of pts) {
-            const pp = parsePoint(rp);
-            if (pp) {
-                points.push(pp);
-            }
-        }
-        if (points.length < 2) {
-            continue;
-        }
-        const part: GuidePart = { points: points };
-        if (typeof p.label === "string") {
-            part.label = p.label;
-        }
-        if (Array.isArray(p.targets)) {
-            const targets: GuideTarget[] = [];
-            for (const rt of p.targets) {
-                const tp = parsePoint(rt);
-                if (tp && rt && (typeof rt.label === "string" || typeof rt.label === "number")) {
-                    targets.push({ u: tp.u, v: tp.v, label: String(rt.label) });
-                }
-            }
-            if (targets.length > 0) {
-                part.targets = targets;
-            }
-        }
-        parts.push(part);
     }
     return parts;
+}
+
+function optString(x: any): string | undefined {
+    return typeof x === "string" ? x : undefined;
+}
+
+/** "stepped" (portal) and "parts" (bundled) are both stepped polyline guides; "image" is one full-page image. */
+function parseTemplate(raw: any): TemplateType | null {
+    const t = typeof raw === "string" ? raw.trim().toLowerCase() : "";
+    if (t === "image") return "image";
+    if (t === "stepped" || t === "parts" || t === "") return "parts";
+    return null;
 }
 
 function normalizeRow(row: any): Assignment | null {
     if (row === null || typeof row !== "object") {
         return null;
     }
-    if (typeof row.id !== "string" || typeof row.title !== "string") {
+    const id = typeof row.id === "number" ? String(row.id) : row.id;
+    if (typeof id !== "string" || id.length === 0 || typeof row.title !== "string") {
         return null;
     }
-    const order = typeof row.step_order === "string" ? parseFloat(row.step_order) : row.step_order;
+    const order = toNum(row.step_order);
     if (!isFiniteNumber(order)) {
         return null;
     }
-    const template: TemplateType = row.template_type === "image" ? "image" : "parts";
+    const template = parseTemplate(row.template_type);
+    if (template === null) {
+        print("[SteadyTrace] Queue: unknown template_type '" + row.template_type + "' for " + id);
+        return null;
+    }
     const width: GuideWidth =
         row.guide_width === "wide" || row.guide_width === "fine" || row.guide_width === "medium"
             ? row.guide_width
             : "medium";
-    const opacity = isFiniteNumber(row.default_opacity) ? clamp(row.default_opacity, 0.2, 1) : 1.0;
-    const parts = template === "parts" ? parseParts(row.parts) : [];
+    const rawOpacity = toNum(row.default_opacity);
+    const opacity = isFiniteNumber(rawOpacity) ? clamp(rawOpacity, 0.2, 1) : 1.0;
+    const parts = template === "parts" ? parseParts(row.parts_json !== undefined && row.parts_json !== null ? row.parts_json : row.parts) : [];
     if (template === "parts" && parts.length === 0) {
         return null;
     }
-    return {
-        id: row.id,
+    const imageUrl = typeof row.image_url === "string" && row.image_url.length > 0
+        ? row.image_url
+        : typeof row.custom_image_url === "string" ? row.custom_image_url : "";
+    const a: Assignment = {
+        id: id,
         title: row.title,
         step_order: order,
-        is_active: row.is_active !== false,
+        is_active: row.is_active !== false && row.is_active !== "false",
         template_type: template,
-        custom_image_url: typeof row.custom_image_url === "string" ? row.custom_image_url : "",
+        custom_image_url: imageUrl,
         guide_width: width,
         default_opacity: opacity,
         parts: parts,
         fresh_sheet_each_part: row.fresh_sheet_each_part === true,
     };
+    const extras: [keyof Assignment, any][] = [
+        ["patient_code", row.patient_code], ["clinical_framework", row.clinical_framework],
+        ["status", row.status], ["doctor_note", row.doctor_note],
+    ];
+    for (const [k, v] of extras) {
+        const s = optString(v);
+        if (s !== undefined) (a as any)[k] = s;
+    }
+    return a;
 }
 
 /** Layer 2 rows -> validated, active Assignments sorted by step_order. Never throws. */
@@ -421,6 +537,16 @@ export function isValidAssignment(a: Assignment): boolean {
         for (const pt of p.points) {
             if (!pt || !isFiniteNumber(pt.u) || !isFiniteNumber(pt.v)) {
                 return false;
+            }
+        }
+        if (p.strokes !== undefined) {
+            if (!Array.isArray(p.strokes) || p.strokes.length === 0) {
+                return false;
+            }
+            for (const s of p.strokes) {
+                if (!Array.isArray(s) || s.length < 2) {
+                    return false;
+                }
             }
         }
     }

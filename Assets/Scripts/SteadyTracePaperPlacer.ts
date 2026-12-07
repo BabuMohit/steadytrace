@@ -70,6 +70,18 @@ const SNAP_MARGIN_CM = 6;
 const CARD_RAISE_CM = 9;
 /** Lazy-follow rate (1/s): high enough to stay in view, low enough not to jitter with the head. */
 const CARD_FOLLOW_RATE = 6;
+/**
+ * Fit to the view: the card's half size (OnboardingUI: 20 x 14.5 cm) and how much of the camera's half-view it
+ * may use. On Specs (36.6° vertical) the 65 cm default already fits, so nothing changes there. A narrower
+ * camera (e.g. the editor preview with "No Simulation", ~19.5° vertical) pushes the card farther away and
+ * lowers the raise so the whole card stays on screen.
+ */
+const CARD_HALF_W_CM = 10;
+const CARD_HALF_H_CM = 7.25;
+const CARD_VIEW_FILL = 0.9;
+/** The raise may use at most this share of the vertical half-view (the rest is for the card itself). */
+const CARD_RAISE_MAX_FILL = 0.4;
+const CARD_MAX_AHEAD_CM = 200;
 
 export type CardMode = "head" | "raised" | "hidden";
 
@@ -330,10 +342,55 @@ export class SteadyTracePaperPlacer extends BaseScriptComponent {
             && Math.abs(local.z) <= PAPER_HEIGHT_CM / 2 + SNAP_MARGIN_CM;
     }
 
+    private camComp: Camera | null = null;
+    private camLooked = false;
+    private _cardDistance = CARD_AHEAD_CM;
+    /** Current card distance (cm) after fitting it to the camera's view. */
+    get cardDistanceCm(): number { return this._cardDistance; }
+
+    /** Tangents of the camera's half-view (vertical, horizontal); Specs defaults if no Camera is found. */
+    private halfViewTans(): { v: number; h: number } {
+        if (!this.camLooked) {
+            this.camLooked = true;
+            try {
+                this.camComp = this.cameraObject ? this.cameraObject.getComponent("Component.Camera") as Camera : null;
+            } catch (e) {
+                this.camComp = null;
+            }
+        }
+        let fov = 36.6 * Math.PI / 180;
+        let aspect = 1.0;
+        if (this.camComp) {
+            try {
+                if (this.camComp.fov > 0.05) fov = this.camComp.fov;
+                if (this.camComp.aspect > 0.1) aspect = this.camComp.aspect;
+            } catch (e) {
+                // keep the defaults
+            }
+        }
+        const v = Math.tan(fov / 2);
+        return { v: v, h: v * aspect };
+    }
+
+    /** Distance and raise (cm) that keep the whole card inside the view. */
+    private fitCard(raised: boolean): { dist: number; raise: number } {
+        const tans = this.halfViewTans();
+        const tv = tans.v * CARD_VIEW_FILL;
+        const th = tans.h * CARD_VIEW_FILL;
+        const raiseTan = raised ? Math.min(CARD_RAISE_CM / CARD_AHEAD_CM, tv * CARD_RAISE_MAX_FILL) : 0;
+        let dist = CARD_AHEAD_CM;
+        dist = Math.max(dist, CARD_HALF_H_CM / Math.max(0.01, tv - raiseTan));
+        dist = Math.max(dist, CARD_HALF_W_CM / Math.max(0.01, th));
+        dist = Math.min(dist, CARD_MAX_AHEAD_CM);
+        return { dist: dist, raise: raiseTan * dist };
+    }
+
     private updateCard(head: { pos: vec3; fwd: vec3; up: vec3 }, dt: number): void {
         if (!this.cardRoot || this.cardMode === "hidden") return;
-        let target = head.pos.add(head.fwd.uniformScale(CARD_AHEAD_CM));
-        if (this.cardMode === "raised") target = target.add(head.up.uniformScale(CARD_RAISE_CM));
+        const fit = this.fitCard(this.cardMode === "raised");
+        this._cardDistance = fit.dist;
+        let target = head.pos.add(head.fwd.uniformScale(fit.dist));
+        if (fit.raise > 0) target = target.add(head.up.uniformScale(fit.raise));
         const t = this.cardRoot.getTransform();
         t.setWorldScale(new vec3(CARD_SCALE_HEAD, CARD_SCALE_HEAD, CARD_SCALE_HEAD));
         const pos = !this.cardPlaced || this.testRay ? target

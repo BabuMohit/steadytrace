@@ -37,19 +37,36 @@ export interface GuideTarget {
 /** One traceable part: an ordered polyline (the dot follows it from points[0]). */
 export interface GuidePart {
     label?: string;
+    /** Every point of the part in drawing order (all strokes concatenated). */
     points: PaperPoint[];
+    /**
+     * Optional. Multi-stroke parts (e.g. an eye drawn as two separate lines): each stroke is drawn as its
+     * own line and is never joined to the next one. Absent = the part is one stroke (`points`).
+     */
+    strokes?: PaperPoint[][];
     /** Optional numbered target dots, drawn in the part's colour and shown/hidden with it. */
     targets?: GuideTarget[];
 }
 
-/** Layer 1 queue record (same schema as the Layer 2 `assignments` table, minus patient_code). */
+/**
+ * Layer 1 queue record. Layer 2 rows come from the Supabase `assignments` table
+ * (id, patient_code, title, clinical_framework, template_type, parts_json, image_url, guide_width,
+ * default_opacity, step_order, is_active, status, doctor_note) and are normalised into this shape:
+ * template_type "stepped" / "parts" -> "parts", parts_json -> parts, image_url -> custom_image_url.
+ */
 export interface Assignment {
     id: string;
     title: string;
     step_order: number;
     is_active: boolean;
     template_type: TemplateType;
+    /** Guide image for "image" assignments (from the row's image_url, or custom_image_url). "" = bundled image. */
     custom_image_url: string;
+    /** Layer 2 metadata, carried through for display / logging only (absent for the bundled series). */
+    patient_code?: string;
+    clinical_framework?: string;
+    status?: string;
+    doctor_note?: string;
     guide_width: GuideWidth;
     default_opacity: number;
     parts: GuidePart[];
@@ -62,7 +79,7 @@ export interface Assignment {
     fresh_sheet_each_part?: boolean;
 }
 
-/** Data shown on the Session Summary card (after Assignment 4 only). */
+/** Data shown on the Session Summary card (after the last assignment only). */
 export interface SessionSummaryData {
     totalSeconds: number;
     partsCompleted: number;

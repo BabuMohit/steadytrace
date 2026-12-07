@@ -31,11 +31,15 @@ import {
     TemplateType,
 } from "./SteadyTraceTypes";
 import {
+    DOCTOR_NOTE_SECONDS,
     OFFLINE_NOTE,
+    OFFLINE_NOTE_SECONDS,
     ROOTS,
+    SYNC_TOAST_SECONDS,
     VOICE_HINT_TEXT,
     completeBanner,
     readyBanner,
+    syncedNote,
 } from "./SteadyTraceSceneContracts";
 
 /** How long the cyan "Heard: X" voice confirmation stays in the hint pill. */
@@ -134,6 +138,12 @@ export class SteadyTraceMain extends BaseScriptComponent {
     private _summaryVisible = false;
     private _lastSummary: SessionSummaryData | null = null;
     private _syncStatus = "local";
+    /** Text under the Sync button right now ("" = hidden). */
+    private _syncNote = "";
+    private _doctorNote = "";
+    /** Id of the image assignment whose remote image_url texture is on the guide ("" = bundled image). */
+    private _remoteImageFor = "";
+    private _doctorNoteVisible = false;
     private _voiceAvailable = false;
     private _assignmentEntries = 0;
     private _onboarding: OnboardingStepName = "done";
@@ -590,15 +600,25 @@ export class SteadyTraceMain extends BaseScriptComponent {
                 this.setOffline(cloud.lastStatus);
                 return;
             }
-            this.cancelTimers("transition");
-            this.hideSummaryCard();
-            this.session.setQueue(queue);
-            this.pushQueueLabels();
-            this._syncStatus = "synced";
-            if (this.controlsStripUI) this.controlsStripUI.setSyncStatus("", false);
-            this.enterCurrentAssignment();
-            print("[SteadyTrace] sync: loaded " + queue.length + " assignments");
+            this.applySyncedQueue(queue);
         }).catch((e: any) => this.setOffline("" + e));
+    }
+
+    /**
+     * Switch to a queue fetched from the portal: "Synced N assignments" toast, then assignment 1.
+     * Public so LEAF can drive the success path without a network.
+     */
+    applySyncedQueue(queue: Assignment[]): boolean {
+        if (!this.session || !queue || queue.length === 0) return false;
+        this.cancelTimers("transition");
+        this.hideSummaryCard();
+        this.session.setQueue(queue);
+        this.pushQueueLabels();
+        this._syncStatus = "synced";
+        this.showSyncNote(syncedNote(queue.length), SYNC_TOAST_SECONDS);
+        this.enterCurrentAssignment();
+        print("[SteadyTrace] sync: loaded " + queue.length + " assignments");
+        return true;
     }
 
     // ------------------------------------------------------------------ read-only state (LEAF API)
@@ -690,6 +710,12 @@ export class SteadyTraceMain extends BaseScriptComponent {
         return this.voice.handleTranscript(text, isFinal);
     }
     get syncStatus(): string { return this._syncStatus; }
+    /** The note under the Sync button ("Synced 3 assignments", the offline note, or "" when hidden). */
+    get syncNote(): string { return this._syncNote; }
+    /** Current assignment's doctor_note and whether it is showing under the Ready banner. */
+    get doctorNote(): string { return this._doctorNote; }
+    get remoteImageAssignmentId(): string { return this._remoteImageFor; }
+    get doctorNoteVisible(): boolean { return this._doctorNoteVisible; }
     get isStarted(): boolean { return this.started; }
     /** "welcome" → "place" (find your paper) → "done" (session running on the placed sheet). */
     get onboardingStep(): OnboardingStepName { return this._onboarding; }
@@ -710,10 +736,13 @@ export class SteadyTraceMain extends BaseScriptComponent {
             return;
         }
         this._assignmentEntries++;
+        this._remoteImageFor = "";
         if (this.refsOk) {
             this.guideRenderer.loadAssignment(a, this.session.width, this.session.opacity);
             if (!this.session.isImage) {
                 this.guideRenderer.applyPartStates(this.session.partStates, this.session.partIndex, true);
+            } else {
+                this.loadRemoteImage(a.id, a.custom_image_url);
             }
         }
         if (this.controlsStripUI) {
@@ -724,9 +753,30 @@ export class SteadyTraceMain extends BaseScriptComponent {
         }
         this.refreshButtons();
         this.showBanner(readyBanner(this.session.assignmentIndex + 1), this.bannerSeconds);
+        this.showDoctorNote(a.doctor_note || "");
         print("[SteadyTrace] assignment " + (this.session.assignmentIndex + 1) + " ready: " + a.id
             + " (" + a.template_type + ", " + this.session.partCount + " parts, width=" + this.session.width
             + ", opacity=" + this.session.opacity.toFixed(2) + ")");
+    }
+
+    /**
+     * Image assignment from the portal (image_url): load it in the background and swap it onto the guide
+     * if that assignment is still showing. Until then (or offline) the bundled image stays.
+     */
+    private loadRemoteImage(assignmentId: string, url: string): void {
+        this._remoteImageFor = "";
+        const cloud = this.cloudSync;
+        if (!cloud || !url) return;
+        try {
+            cloud.loadImage(url).then((tex: Texture | null) => {
+                if (!tex || !this.session || !this.session.assignment || this.session.assignment.id !== assignmentId) return;
+                this.guideRenderer.setMandalaTexture(tex);
+                this._remoteImageFor = assignmentId;
+                print("[SteadyTrace] sync: guide image loaded for " + assignmentId);
+            }).catch(() => { /* Layer 2 never breaks Layer 1 */ });
+        } catch (e) {
+            print("[SteadyTrace] sync: image load failed " + e);
+        }
     }
 
     private advanceToNextAssignment(): void {
@@ -741,6 +791,7 @@ export class SteadyTraceMain extends BaseScriptComponent {
     private showSummaryCard(): void {
         if (!this.session) return;
         this.hideBanner();
+        this.hideDoctorNote();
         this.session.enterSummary();
         this._lastSummary = this.session.summary(getTime());
         this._summaryVisible = true;
@@ -780,7 +831,44 @@ export class SteadyTraceMain extends BaseScriptComponent {
         this.controlsStripUI.setAssignmentLabels(labels);
     }
 
+    /** Doctor's note under the Ready banner, for longer than the banner (reading time). */
+    private showDoctorNote(note: string): void {
+        this.cancelTimers("note");
+        this._doctorNote = note.trim();
+        this._doctorNoteVisible = this._doctorNote.length > 0;
+        if (this.statusUI) {
+            if (this._doctorNoteVisible) this.statusUI.showNote(this._doctorNote);
+            else this.statusUI.hideNote();
+        }
+        if (this._doctorNoteVisible) {
+            this.schedule("note", Math.max(this.bannerSeconds, DOCTOR_NOTE_SECONDS), () => this.hideDoctorNote());
+            print("[SteadyTrace] doctor note: " + this._doctorNote);
+        }
+    }
+
+    private hideDoctorNote(): void {
+        this.cancelTimers("note");
+        if (!this._doctorNoteVisible) return;
+        this._doctorNoteVisible = false;
+        if (this.statusUI) this.statusUI.hideNote();
+    }
+
+    /** Note under the Sync button; seconds > 0 hides it again after that long, 0 keeps it. */
+    private showSyncNote(text: string, seconds: number): void {
+        this.cancelTimers("syncnote");
+        this._syncNote = text;
+        if (this.controlsStripUI) this.controlsStripUI.setSyncStatus(text, text.length > 0);
+        if (seconds > 0 && text.length > 0) {
+            this.schedule("syncnote", seconds, () => {
+                this._syncNote = "";
+                if (this.controlsStripUI) this.controlsStripUI.setSyncStatus("", false);
+            });
+        }
+        print("[SteadyTrace] sync note: '" + text + "'");
+    }
+
     private showBanner(text: string, seconds: number): void {
+        this.hideDoctorNote(); // a note belongs to the Ready banner it was shown with
         this._bannerText = text;
         this._bannerVisible = true;
         if (this.statusUI) this.statusUI.showBanner(text);
@@ -798,10 +886,8 @@ export class SteadyTraceMain extends BaseScriptComponent {
 
     private setOffline(reason: string): void {
         this._syncStatus = "offline";
-        if (this.controlsStripUI) {
-            this.controlsStripUI.setSyncBusy(false);
-            this.controlsStripUI.setSyncStatus(OFFLINE_NOTE, true);
-        }
+        if (this.controlsStripUI) this.controlsStripUI.setSyncBusy(false);
+        this.showSyncNote(OFFLINE_NOTE, OFFLINE_NOTE_SECONDS);
         print("[SteadyTrace] sync offline (" + reason + ") — using local series");
     }
 

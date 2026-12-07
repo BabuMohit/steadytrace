@@ -28,7 +28,10 @@ interface RibbonPart {
     obj: SceneObject;
     rmv: RenderMeshVisual;
     mat: Material | null;
+    /** All strokes concatenated (the dot's path; it jumps, never slides, between strokes). */
     points: vec3[];
+    /** The part's separate strokes; a single-stroke part has one. Strokes are never joined. */
+    strokes: vec3[][];
     state: PartState;
     fade: FadeTrack;
     /** Number labels of this part's target dots (their discs share `mat`, so only text needs colouring). */
@@ -177,8 +180,9 @@ export class SteadyTraceGuideRenderer extends BaseScriptComponent {
         } else {
             const parts = a.parts || [];
             for (let i = 0; i < parts.length; i++) {
-                const pts: vec3[] = (parts[i].points || []).map((p) => paperToLocal(p.u, p.v));
-                const ribbon = this.buildRibbon(i, pts);
+                const src = parts[i].strokes && parts[i].strokes.length > 0 ? parts[i].strokes : [parts[i].points || []];
+                const strokes: vec3[][] = src.map((s) => s.map((p) => paperToLocal(p.u, p.v)));
+                const ribbon = this.buildRibbon(i, strokes);
                 this.buildTargets(ribbon, parts[i].targets || []);
                 this.parts.push(ribbon);
             }
@@ -262,7 +266,7 @@ export class SteadyTraceGuideRenderer extends BaseScriptComponent {
         this.width = width;
         for (let i = 0; i < this.parts.length; i++) {
             const p = this.parts[i];
-            const mesh = this.ribbonMesh(p.points, this.widthToCm(width));
+            const mesh = this.ribbonMesh(p.strokes, this.widthToCm(width));
             if (mesh) p.rmv.mesh = mesh;
         }
         if (this.dotRmv) {
@@ -291,9 +295,9 @@ export class SteadyTraceGuideRenderer extends BaseScriptComponent {
         }
     }
 
+    /** Swap the CURRENT image assignment's texture (e.g. a remote image_url). The next load uses the bundled one again. */
     setMandalaTexture(tex: Texture): void {
         if (!tex) return;
-        this.mandalaTexture = tex;
         if (this.quadMat) this.quadMat.mainPass.baseTex = tex;
     }
 
@@ -448,10 +452,21 @@ export class SteadyTraceGuideRenderer extends BaseScriptComponent {
     private startTravel(part: RibbonPart): void {
         this.dotDelay = -1;
         this.autoWait = -1;
-        this.travelPts = part.points;
-        this.travelCum = [0];
-        for (let i = 1; i < part.points.length; i++) {
-            this.travelCum.push(this.travelCum[i - 1] + part.points[i].distance(part.points[i - 1]));
+        // Distance along the part. The step from one stroke's end to the next stroke's start counts as
+        // zero, so the dot jumps there (pen lifted) instead of drawing a line that isn't on the guide.
+        this.travelPts = [];
+        this.travelCum = [];
+        let along = 0;
+        for (const stroke of part.strokes) {
+            for (let k = 0; k < stroke.length; k++) {
+                if (k > 0) along += stroke[k].distance(stroke[k - 1]);
+                this.travelPts.push(stroke[k]);
+                this.travelCum.push(along);
+            }
+        }
+        if (this.travelPts.length === 0) {
+            this.travelPts = [vec3.zero()];
+            this.travelCum = [0];
         }
         const total = this.travelCum[this.travelCum.length - 1];
         const speed = this.dotSpeedCmPerSec > 0 ? this.dotSpeedCmPerSec : 8.0;
@@ -568,13 +583,15 @@ export class SteadyTraceGuideRenderer extends BaseScriptComponent {
         return src.clone();
     }
 
-    private buildRibbon(i: number, pts: vec3[]): RibbonPart {
+    private buildRibbon(i: number, strokes: vec3[][]): RibbonPart {
         const c = this.makeChild("GuideRibbon_" + i);
         const mat = this.cloneMat(this.lineMaterial, "lineMaterial");
         if (mat) c.rmv.mainMaterial = mat;
-        const mesh = this.ribbonMesh(pts, this.widthToCm(this.width));
+        const mesh = this.ribbonMesh(strokes, this.widthToCm(this.width));
         if (mesh) c.rmv.mesh = mesh;
-        const part: RibbonPart = { obj: c.obj, rmv: c.rmv, mat, points: pts, state: "hidden", fade: newTrack(this.rgb(this.activeColor)), labels: [] };
+        const points: vec3[] = [];
+        for (const s of strokes) for (const p of s) points.push(p);
+        const part: RibbonPart = { obj: c.obj, rmv: c.rmv, mat, points, strokes, state: "hidden", fade: newTrack(this.rgb(this.activeColor)), labels: [] };
         this.applyPartColor(part);
         c.obj.enabled = false;
         return part;
@@ -708,17 +725,24 @@ export class SteadyTraceGuideRenderer extends BaseScriptComponent {
         this.applyColor(mat, this.quadFade);
     }
 
-    private ribbonMesh(pts: vec3[], widthCm: number): RenderMesh | null {
-        if (pts.length < 2) return null;
-        const hw = widthCm / 2;
+    /** One mesh for a part: each stroke is its own capped ribbon, never joined to the next. */
+    private ribbonMesh(strokes: vec3[][], widthCm: number): RenderMesh | null {
+        const verts: number[] = [];
+        const idx: number[] = [];
+        for (const pts of strokes) {
+            if (pts.length >= 2) this.appendRibbon(verts, idx, pts, widthCm / 2);
+        }
+        return idx.length > 0 ? this.finishMesh(verts, idx) : null;
+    }
+
+    private appendRibbon(verts: number[], idx: number[], pts: vec3[], hw: number): void {
+        const base = verts.length / 8;
         const n = pts.length;
         const dirs: vec3[] = [];
         for (let i = 0; i < n - 1; i++) {
             const d = pts[i + 1].sub(pts[i]);
             dirs.push(d.length > 1e-5 ? d.normalize() : (i > 0 ? dirs[i - 1] : new vec3(1, 0, 0)));
         }
-        const verts: number[] = [];
-        const idx: number[] = [];
         let along = 0;
         for (let i = 0; i < n; i++) {
             const dIn = dirs[Math.max(0, i - 1)];
@@ -735,14 +759,13 @@ export class SteadyTraceGuideRenderer extends BaseScriptComponent {
             verts.push(l.x, 0, l.z, 0, 1, 0, along, 0);
             verts.push(r.x, 0, r.z, 0, 1, 0, along, 1);
             if (i < n - 1) {
-                const L0 = i * 2, R0 = i * 2 + 1, L1 = i * 2 + 2, R1 = i * 2 + 3;
+                const L0 = base + i * 2, R0 = L0 + 1, L1 = L0 + 2, R1 = L0 + 3;
                 idx.push(L0, L1, R0, R0, L1, R1);
             }
         }
         // Round-ish caps: small discs at both ends.
         this.appendCap(verts, idx, pts[0], hw);
         this.appendCap(verts, idx, pts[n - 1], hw);
-        return this.finishMesh(verts, idx);
     }
 
     private appendCap(verts: number[], idx: number[], c: vec3, r: number): void {

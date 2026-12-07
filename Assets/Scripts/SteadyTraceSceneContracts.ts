@@ -74,6 +74,15 @@ export const TIMINGS = {
 
 export const VOICE_HINT_TEXT = "Say: Next · Back · Show again · Thicker · Fade";
 export const OFFLINE_NOTE = "Offline – using today's saved series";
+/** Seconds the sync notes stay under the Sync button. */
+export const SYNC_TOAST_SECONDS = 3.0;
+export const OFFLINE_NOTE_SECONDS = 6.0;
+/** Minimum seconds a doctor's note stays under the Ready banner (reading time). */
+export const DOCTOR_NOTE_SECONDS = 6.0;
+
+export function syncedNote(count: number): string {
+    return "Synced " + count + " assignment" + (count === 1 ? "" : "s");
+}
 
 export function readyBanner(assignmentNumber: number): string {
     return "Ready — Assignment " + assignmentNumber;
