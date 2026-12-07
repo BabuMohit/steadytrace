@@ -30,8 +30,7 @@
   PackagePolicy: CanBeUnpacked
   ScriptInputsHidden:
     demoPen: false
-    openHand: false
-    pinchHand: false
+    skinMaterial: false
   ScriptTypesHidden:
     {}
   ReadMe: !<reference> 00000000-0000-0000-0000-000000000000
@@ -41,13 +40,11 @@
   Attachments:
     []
   DefaultScriptInputs:
-    - openHand: !<reference.Texture> 00000000-0000-0000-0000-000000000000
-      pinchHand: !<reference.Texture> 00000000-0000-0000-0000-000000000000
+    - skinMaterial: !<reference.Material> 00000000-0000-0000-0000-000000000000
       demoPen: !<MappingBased.AssignableType_1> 00000000-0000-0000-0000-000000000000
   ScriptTypes:
     -
       {}
   InputLines:
-    - '// @input Asset.Texture openHand {"hint":"Open hand sprite (pointing)"}'
-    - '// @input Asset.Texture pinchHand {"hint":"Closed / pinching hand sprite (selecting)"}'
+    - "// @input Asset.Material skinMaterial {\"hint\":\"Skin material (same as the demo pen's hand, e.g. DemoSkinMat)\"}"
     - '// @input AssignableType_1 demoPen {"hint":"Demo pen: while its hand is over the paper, this cursor hides"}'

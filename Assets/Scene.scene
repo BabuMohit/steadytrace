@@ -2757,8 +2757,7 @@
     {}
   ScriptInputs:
     "":
-      openHand: !<reference.Texture> 58e9d6a0-63e9-46be-b564-c3ff0264b8b4
-      pinchHand: !<reference.Texture> 2db16191-cc96-4764-b311-131a9044843b
+      skinMaterial: !<reference.Material> adc1ef4c-6571-4fc0-ab15-4354a7e87f4b
       demoPen: !<MappingBased.AssignableType_1> a06c6873-21e7-4bbf-bde9-ee6086dc10a3
   ScriptTypes:
     "":
