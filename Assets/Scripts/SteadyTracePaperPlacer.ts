@@ -73,12 +73,12 @@ const CARD_FOLLOW_RATE = 6;
 /**
  * Fit to the view: the card's half size (OnboardingUI: 20 x 14.5 cm) and how much of the camera's half-view it
  * may use. On Specs (36.6° vertical) the 65 cm default already fits, so nothing changes there. A narrower
- * camera (e.g. the editor preview with "No Simulation", ~19.5° vertical) pushes the card farther away and
- * lowers the raise so the whole card stays on screen.
+ * camera (the editor preview runs at ~17–20° vertical) pushes the card farther away so it reads at about the
+ * same size as on Specs — a comfortable panel, not a wall filling the view.
  */
 const CARD_HALF_W_CM = 10;
 const CARD_HALF_H_CM = 7.25;
-const CARD_VIEW_FILL = 0.9;
+const CARD_VIEW_FILL = 0.4;
 /** The raise may use at most this share of the vertical half-view (the rest is for the card itself). */
 const CARD_RAISE_MAX_FILL = 0.4;
 const CARD_MAX_AHEAD_CM = 200;
@@ -183,10 +183,14 @@ export class SteadyTracePaperPlacer extends BaseScriptComponent {
     /** Stop following and return the pose to lock onto. */
     lock(): PaperPose {
         // On a surface, lock the exact (un-smoothed) target; otherwise where the outline floats.
+        // Preview: the stand-in sheet IS the paper, so the guide always lands exactly on it — whether the
+        // outline auto-locked, the gaze was on the table beside it, or Start was pressed from across the room.
         const found = this.surfaceFound;
-        const pose: PaperPose = found
-            ? { center: this.targetPos, yaw: this.targetYaw, onSurface: true }
-            : { center: this.ghostPos, yaw: this.ghostYaw, onSurface: false };
+        const pose: PaperPose = this.editorPaper
+            ? { center: this.editorPaper.center, yaw: this.editorPaper.yaw, onSurface: true }
+            : found
+                ? { center: this.targetPos, yaw: this.targetYaw, onSurface: true }
+                : { center: this.ghostPos, yaw: this.ghostYaw, onSurface: false };
         this.stableSince = -1;
         this.active = false;
         if (this.ghost) this.ghost.enabled = false;
