@@ -72,7 +72,7 @@ export const TIMINGS = {
     dotMaxTravel: 5.0,
 };
 
-export const VOICE_HINT_TEXT = "Say: Next · Back · Show me · Thicker · Fade";
+export const VOICE_HINT_TEXT = "Say: Next · Back · Show again · Thicker · Fade";
 export const OFFLINE_NOTE = "Offline – using today's saved series";
 
 export function readyBanner(assignmentNumber: number): string {

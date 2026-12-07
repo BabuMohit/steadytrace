@@ -65,12 +65,55 @@ function paintFace(v: Visual | null | undefined): void {
 export function styleTabletopButton(btn: Button, content: ElementContent): void {
   content.useTextColorOverride = true
   content.textColorOverride = UI_TEXT
-  const repaint = () => paintFace(btn.visual)
+  const repaint = () => {
+    paintFace(btn.visual)
+    boldLabel(content)
+  }
   btn.onInitialized.add(repaint)
   repaint()
   btn.onStateChanged.add((state: string) => {
     content.textColorOverride = isToggledState(state) ? UI_BG : UI_TEXT
+    boldLabel(content)
   })
+}
+
+/** Bold button labels: thin strokes break up on the see-through display; bold glyphs stay solid. */
+export const LABEL_WEIGHT = 700
+
+function boldLabel(content: ElementContent): void {
+  try {
+    const t = content.textComponent as (Text & {weight?: number}) | null
+    if (t && !isNull(t) && t.weight !== LABEL_WEIGHT) t.weight = LABEL_WEIGHT
+  } catch (e) {
+    // text not built yet; the next init/state change applies it
+  }
+}
+
+/**
+ * Make a floating, see-through card draw over the scene correctly: raise every visual under `root`
+ * (keeping their relative order) so it draws after the scene, stop it writing depth, and turn on
+ * blending for UIKit's squircle backings (they ship with blending off, which overwrites whatever lens
+ * content is behind them). `seen` keeps each visual from being lifted twice; call it for the first
+ * second or so, since UIKit builds some visuals a few frames late.
+ */
+export function liftOverScene(root: SceneObject, seen: Set<BaseMeshVisual>, lift: number = 200): void {
+  const visuals = root.getComponents("Component.BaseMeshVisual") as BaseMeshVisual[]
+  for (const v of visuals) {
+    if (seen.has(v)) continue
+    seen.add(v)
+    v.setRenderOrder(v.getRenderOrder() + lift)
+    const mv = v as BaseMeshVisual & {mainMaterial?: Material}
+    if (mv.mainMaterial) {
+      try {
+        const pass = mv.mainMaterial.mainPass
+        pass.depthWrite = false
+        if (mv.mainMaterial.name.indexOf("Squircle") >= 0) pass.blendMode = BlendMode.Normal
+      } catch (e) {
+        // not all passes expose these
+      }
+    }
+  }
+  for (let i = 0; i < root.getChildrenCount(); i++) liftOverScene(root.getChild(i), seen, lift)
 }
 
 /** Unfilled slider track: a lighter slate so the full range reads against the #1E222A tray. */

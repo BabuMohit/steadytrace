@@ -18,7 +18,7 @@ export class LeafIndex extends BaseScriptComponent {
     {id: "c2-showme-width-opacity", typename: SteadyTraceControlsScenario.getTypeName()},
     {id: "c3-next-back-reps", typename: SteadyTracePartNavScenario.getTypeName()},
     {id: "c4-completion-summary-restart", typename: SteadyTraceCompletionScenario.getTypeName()},
-    {id: "c5-switcher-mandala", typename: SteadyTraceSwitcherScenario.getTypeName()},
+    {id: "c5-switcher", typename: SteadyTraceSwitcherScenario.getTypeName()},
     {id: "c6-voice-commands", typename: SteadyTraceVoiceScenario.getTypeName()},
     {id: "c7-demo-pen", typename: SteadyTraceDemoPenScenario.getTypeName()},
     {id: "c8-dot-look-and-replays", typename: SteadyTraceDotReplayScenario.getTypeName()},

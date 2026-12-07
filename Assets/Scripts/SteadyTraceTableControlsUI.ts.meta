@@ -34,6 +34,7 @@
     backRoot: false
     micIcon: false
     nextRoot: false
+    palmCursorIcon: false
     replayIcon: false
     voiceHintRoot: false
   ScriptTypesHidden:
@@ -52,6 +53,7 @@
       arrowForwardIcon: !<reference.Texture> 00000000-0000-0000-0000-000000000000
       replayIcon: !<reference.Texture> 00000000-0000-0000-0000-000000000000
       micIcon: !<reference.Texture> 00000000-0000-0000-0000-000000000000
+      palmCursorIcon: !<reference.Texture> 00000000-0000-0000-0000-000000000000
   ScriptTypes:
     -
       {}
@@ -63,3 +65,4 @@
     - // @input Asset.Texture arrowForwardIcon
     - // @input Asset.Texture replayIcon
     - // @input Asset.Texture micIcon
+    - '// @input Asset.Texture palmCursorIcon {"hint":"Cursor shown while hovering the mic (a palm: tap me)"}'

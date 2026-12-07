@@ -1,7 +1,7 @@
 /**
- * Done criterion 4 — A1 completion banner -> A2 Ready banner; finishing A4 shows the Session
- * Summary with Restart; Restart returns to A1 with counters reset.
- * Real UI: NextButton (all 10 presses through A1..A4), ShowMeButton, RestartButton.
+ * Done criterion 4 — A1 completion banner -> A2 Ready banner; finishing A3 (the last) shows the
+ * Session Summary with Restart; Restart returns to A1 with counters reset.
+ * Real UI: NextButton (all 9 presses through A1..A3), ShowMeButton ("Show again"), RestartButton.
  */
 import {Scenario} from "Leaf.lspkg/Scenarios/scenario/Scenario"
 import {expect} from "Leaf.lspkg/Utils/common/Expect"
@@ -96,18 +96,13 @@ export class SteadyTraceCompletionScenario extends Scenario {
     expect(await waitFor(() => !main.bannerVisible, 3000)).toBe(true)
     expect(main.phase).toBe("ready")
 
-    // ---- A2, A3, A4.
+    // ---- A2, then A3 (the last of three) -> summary.
     const o2 = await nextUntilComplete(ui, main, 2)
     expect(o2.bannerAtTransition).toBe("Ready — Assignment 3")
     expect(main.currentAssignmentIndex).toBe(2)
     await waitFor(() => main.phase === "ready" && !main.bannerVisible, 3000)
     const o3 = await nextUntilComplete(ui, main, 3)
-    expect(o3.bannerAtTransition).toBe("Ready — Assignment 4")
-    expect(main.currentAssignmentIndex).toBe(3)
-    await waitFor(() => main.phase === "ready" && !main.bannerVisible, 3000)
-    expect(main.isImageAssignment).toBe(true)
-    const o4 = await nextUntilComplete(ui, main, 4)
-    expect(o4.transitionAt > 0).toBe(true)
+    expect(o3.transitionAt > 0).toBe(true)
 
     // ---- Session Summary.
     expect(await waitFor(() => main.summaryVisible, 4000)).toBe(true)
@@ -117,7 +112,7 @@ export class SteadyTraceCompletionScenario extends Scenario {
     expect(s !== null).toBe(true)
     expect(s.totalSeconds).toBeGreaterThan(0)
     expect(s.partsCompleted).toBe(reps0 + 2 + 3 + 4)
-    expect(s.assignmentsCompleted).toBe(asg0 + 4)
+    expect(s.assignmentsCompleted).toBe(asg0 + 3)
     expect(s.showMeCount).toBe(sm0 + 1)
     expect(main.phase).toBe("summary")
     const card = findSceneObjectByName("SummaryContent")

@@ -98,7 +98,7 @@ export class SteadyTraceVoiceScenario extends Scenario {
     const restored = textOf("VoiceHintText")
     tlog("after 1.8 s: heard='" + main.tableControlsUI.getHeardText() + "' rendered='" + restored + "'")
     expect(main.tableControlsUI.getHeardText()).toBe("")
-    expect(restored.indexOf("Say:")).toBe(0)
+    expect(restored).toBe(main.voiceAvailable ? "Voice" : "Voice off")
     if (main.voiceAvailable) expect(isOffWhite(main.tableControlsUI.getRenderedHintColor())).toBe(true)
 
     // ---- "Back" -> same as BackButton.
@@ -122,12 +122,12 @@ export class SteadyTraceVoiceScenario extends Scenario {
     // ---- "Show me" -> replays the dot once.
     const travel0 = main.dotTravelCount
     const showMe0 = main.showMeCount
-    expect(main.simulateVoice("show me")).toBe(true)
-    expect(main.lastVoiceCommand).toBe("Show me")
+    expect(main.simulateVoice("show again")).toBe(true)
+    expect(main.lastVoiceCommand).toBe("Show again")
     expect(main.dotTravelCount).toBe(travel0 + 1)
     expect(main.showMeCount).toBe(showMe0 + 1)
     expect(main.dotState).toBe("travelling") // the dot is visibly moving again
-    expectFlash(main, "Show me")
+    expectFlash(main, "Show again")
     await sleep(BETWEEN_COMMANDS_MS)
 
     // ---- "Thicker" -> one width step wider (Fine -> Medium).
@@ -188,6 +188,15 @@ export class SteadyTraceVoiceScenario extends Scenario {
     const micShown = textOf("VoiceHintText")
     tlog("after mic tap: voiceAvailable=" + main.voiceAvailable + " shown='" + micShown + "'")
     expect(micShown.indexOf(main.voiceAvailable ? "Listening" : "Voice unavailable")).toBe(0)
+    // ...and opens the Voice commands panel in the middle of the view, listing every keyword.
+    expect(main.tableControlsUI.isVoicePanelOpen()).toBe(true)
+    expect(main.tableControlsUI.getVoiceCommandList().join(",")).toBe("Next,Back,Show again,Thicker,Fade")
+    tlog("panel status='" + main.tableControlsUI.getVoicePanelStatus() + "'")
+    expect(main.tableControlsUI.getVoicePanelStatus().length > 0).toBe(true)
+    await sleep(1000)
+    // Tapping the mic again closes it.
+    await ui.tap("MicButton", 100)
+    expect(main.tableControlsUI.isVoicePanelOpen()).toBe(false)
     await sleep(1000)
 
     // ---- Cooldown: a duplicate final within 0.8 s fires only once.

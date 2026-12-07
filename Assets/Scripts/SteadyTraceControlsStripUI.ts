@@ -14,7 +14,7 @@ import {CanvasController} from "UIKit.lspkg/Scripts/Utility/CanvasController"
 import {Slider} from "UIKit.lspkg/Scripts/Components/Slider/Slider"
 import {ToggleGroup} from "UIKit.lspkg/Scripts/Components/Toggle/ToggleGroup"
 import {ToggleSelectedArgs} from "UIKit.lspkg/Scripts/Components/Toggle/BaseToggleGroup"
-import {TextAlignment} from "UIKit.lspkg/Scripts/Components/Content/ElementContent"
+import {IconLayout, TextAlignment} from "UIKit.lspkg/Scripts/Components/Content/ElementContent"
 import {GuideWidth} from "./SteadyTraceTypes"
 import {UI_CARD, UI_TEXT, styleTabletopButton, styleTabletopSlider} from "./SteadyTraceUIStyle"
 import {
@@ -36,20 +36,27 @@ import {
   FlexJustify
 } from "./UIKitHelpers"
 
-const VIEW_DISTANCE_CM = 55
+/**
+ * Label sizes, as the "viewing distance" the type scale is computed for (bigger = larger text). The strip
+ * is read from ~55 cm, but at that size labels were too small to read on the see-through display, so
+ * they are sized as if read from much further away, and bold (styleTabletopButton).
+ */
+const LABEL_DIST_CM = 115
+const NUMBER_DIST_CM = 140
+const CAPTION_DIST_CM = 110
 const CARD_BG = UI_CARD // #1E222A tray
 const TEXT_PRIMARY = UI_TEXT // #F5F7FA
 const TEXT_HINT = UI_TEXT // #F5F7FA (was dim grey)
 /** Content lift over a RoundedRectangle card (doctrine: +0.1 cm). */
 const CARD_CONTENT_Z = 0.1
 
-const SWITCHER_SIZE = new vec2(12, 3.5)
+const SWITCHER_SIZE = new vec2(9.2, 3.5)
 const GUIDE_SIZE = new vec2(22, 3.5)
 const SYNC_SIZE = new vec2(4, 3.5)
 const NOTE_SIZE = new vec2(16, 1.5)
 const NOTE_GAP = 0.4
 
-const ASSIGNMENT_COUNT = 4
+const ASSIGNMENT_COUNT = 3
 const ASSIGNMENT_BTN = 2.6
 const WIDTHS: GuideWidth[] = ["wide", "medium", "fine"]
 const WIDTH_LABELS = ["Wide", "Medium", "Fine"]
@@ -227,7 +234,7 @@ export class SteadyTraceControlsStripUI extends BaseScriptComponent {
       })
       built.button.getSceneObject().name = "Assignment" + (i + 1)
       styleTabletopButton(built.button, built.content)
-      built.content.textSize = roleSize("Button", VIEW_DISTANCE_CM)
+      built.content.textSize = roleSize("Button", NUMBER_DIST_CM)
       built.button.setIsToggleable(true) // pre-init: configure, no conversion warning
       built.button.isOn = i === this.selectedAssignment
       this.assignmentButtons.push(built.button)
@@ -284,7 +291,8 @@ export class SteadyTraceControlsStripUI extends BaseScriptComponent {
     this.slider = slider
 
     const label = dynamicText(left, "100%", "Caption", 1.8, 1.4, TEXT_PRIMARY)
-    applyTextRole(label, "Caption", VIEW_DISTANCE_CM)
+    applyTextRole(label, "Caption", CAPTION_DIST_CM)
+    ;(label as Text & {weight?: number}).weight = 700
     label.getSceneObject().name = "OpacityLabel"
     this.opacityLabel = label
 
@@ -306,7 +314,7 @@ export class SteadyTraceControlsStripUI extends BaseScriptComponent {
       })
       built.button.getSceneObject().name = WIDTH_NAMES[i]
       styleTabletopButton(built.button, built.content)
-      built.content.textSize = roleSize("Button", VIEW_DISTANCE_CM)
+      built.content.textSize = roleSize("Button", LABEL_DIST_CM)
       built.button.setIsToggleable(true)
       built.button.isOn = WIDTHS[i] === this.width
       this.widthButtons.push(built.button)
@@ -334,24 +342,26 @@ export class SteadyTraceControlsStripUI extends BaseScriptComponent {
       align: FlexAlign.Center
     })
 
-    flexChild(column, {w: SYNC_SIZE.x, h: SYNC_SIZE.y}, (cell) => {
-      makeCardRect(cell, SYNC_SIZE.x, SYNC_SIZE.y, {color: CARD_BG})
-      const lift = obj(cell, "SyncLift", new vec3(0, 0, CARD_CONTENT_Z))
-      const built = addButton(lift, "Sync", 3.8, 2.6, () => this.onSyncEvent.invoke(), {
-        variant: {shape: "Rectangle", style: "Secondary"},
-        leadingIcon: this.syncIcon ?? undefined,
-        padX: 0.15
-      })
-      built.button.getSceneObject().name = "SyncButton"
-      styleTabletopButton(built.button, built.content)
-      built.content.textSize = roleSize("Button", VIEW_DISTANCE_CM)
-      if (this.syncIcon) built.content.leadingIconSize = 0.9
-      this.syncButton = built.button
-      this.syncContent = built.content
+    // One button filling the whole Sync footprint (no separate card behind it): icon above a bold label,
+    // the same face as the other table buttons.
+    const built = addButton(column, "Sync", SYNC_SIZE.x, SYNC_SIZE.y, () => this.onSyncEvent.invoke(), {
+      variant: {shape: "Rectangle", style: "Primary"},
+      leadingIcon: this.syncIcon ?? undefined,
+      padX: 0.15
     })
+    built.button.getSceneObject().name = "SyncButton"
+    styleTabletopButton(built.button, built.content)
+    built.content.textSize = roleSize("Button", LABEL_DIST_CM)
+    if (this.syncIcon) {
+      built.content.iconLayout = IconLayout.Top
+      built.content.leadingIconSize = 1.3
+      built.content.spacing = 0.2
+    }
+    this.syncButton = built.button
+    this.syncContent = built.content
 
     const note = dynamicText(column, this.syncStatusText, "Caption", NOTE_SIZE.x, NOTE_SIZE.y, TEXT_HINT)
-    applyTextRole(note, "Caption", VIEW_DISTANCE_CM)
+    applyTextRole(note, "Caption", CAPTION_DIST_CM)
     note.getSceneObject().name = "SyncStatusNote"
     this.syncNote = note
     this.syncNoteHost = note.getSceneObject()

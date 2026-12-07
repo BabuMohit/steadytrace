@@ -223,7 +223,11 @@ function buildBirdParts(): GuidePart[] {
 // Public API
 // ---------------------------------------------------------------------------
 
-/** Today's bundled series (Layer 1 fallback), sorted by step_order. */
+/**
+ * Today's bundled series (Layer 1 fallback), sorted by step_order. Three line-tracing assignments; the
+ * full-page mandala was dropped (far too much drawing for one session). Image templates still render
+ * if the cloud ever sends one.
+ */
 export function buildTodaysSeries(): Assignment[] {
     return [
         {
@@ -243,11 +247,6 @@ export function buildTodaysSeries(): Assignment[] {
             template_type: "parts", custom_image_url: "", guide_width: "medium", default_opacity: 1.0,
             parts: buildBirdParts(),
             fresh_sheet_each_part: false, // outline -> main shapes -> details -> baseline: one picture
-        },
-        {
-            id: "a4-mandala", title: "Calm Mandala", step_order: 4, is_active: true,
-            template_type: "image", custom_image_url: "", guide_width: "medium", default_opacity: 0.7,
-            parts: [],
         },
     ];
 }

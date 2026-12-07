@@ -14,7 +14,7 @@ export interface VoiceHandlers {
   continue?: () => void;
   /** Whether a command is meaningful right now (e.g. Start only during onboarding). Default: all. */
   accepts?: (cmd: string) => boolean;
-  /** Called with a display label ("Next", "Show me", ...) just before a recognized command runs. */
+  /** Called with a display label ("Next", "Show again", ...) just before a recognized command runs. */
   heard?: (label: string) => void;
   /** Called once if ASR reports an error after starting (voice then stops being offered). */
   unavailable?: (reason: string) => void;
@@ -31,7 +31,7 @@ type VoiceCmd = "showMe" | "next" | "back" | "thicker" | "fade" | "start" | "con
 
 /** What the confirmation flash shows for each command. */
 const LABELS: { [k in VoiceCmd]: string } = {
-  showMe: "Show me",
+  showMe: "Show again",
   next: "Next",
   back: "Back",
   thicker: "Thicker",
@@ -43,9 +43,9 @@ const LABELS: { [k in VoiceCmd]: string } = {
 const COOLDOWN_S = 0.8;
 const SILENCE_UNTIL_TERMINATION_MS = 1000;
 
-// Ordered: "show me" family is checked before the others.
+// Ordered: the "show again" family is checked before the others ("show me" kept as an alias).
 const PATTERNS: { cmd: VoiceCmd; words: string[] }[] = [
-  { cmd: "showMe", words: ["show me", "show", "replay"] },
+  { cmd: "showMe", words: ["show again", "show me", "again", "show", "replay"] },
   { cmd: "next", words: ["next"] },
   { cmd: "back", words: ["go back", "back", "previous"] },
   { cmd: "thicker", words: ["thicker", "wider", "thick"] },

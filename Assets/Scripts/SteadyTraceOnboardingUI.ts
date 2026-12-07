@@ -20,7 +20,7 @@ import {
   Button,
   ElementContent
 } from "./UIKitHelpers"
-import {UI_ACTIVE, UI_CARD, UI_TEXT, styleTabletopButton} from "./SteadyTraceUIStyle"
+import {UI_ACTIVE, UI_CARD, UI_TEXT, liftOverScene, styleTabletopButton} from "./SteadyTraceUIStyle"
 
 const ROOT_NAME = "OnboardingCard"
 /**
@@ -203,26 +203,9 @@ export class SteadyTraceOnboardingUI extends BaseScriptComponent {
     this.applyStep()
   }
 
-  /** Raise every visual under the card (keeping their relative order) so the card draws last, without depth. */
+  /** Draw the card after the scene, see-through (shared helper). */
   private liftRenderOrder(o: SceneObject): void {
-    const visuals = o.getComponents("Component.BaseMeshVisual") as BaseMeshVisual[]
-    for (const v of visuals) {
-      if (this.lifted.has(v)) continue
-      this.lifted.add(v)
-      v.setRenderOrder(v.getRenderOrder() + CARD_RENDER_ORDER_LIFT)
-      // A see-through card must not write depth, or it hides whatever is drawn behind it.
-      const mv = v as BaseMeshVisual & {mainMaterial?: Material}
-      if (mv.mainMaterial) {
-        try {
-          const pass = mv.mainMaterial.mainPass
-          pass.depthWrite = false
-          // UIKit's squircle materials ship with blending off: they overwrite whatever lens content is
-          // behind them (only the passthrough world shows through). Blend so the paper shows through too.
-          if (mv.mainMaterial.name.indexOf("Squircle") >= 0) pass.blendMode = BlendMode.Normal
-        } catch (e) { /* not all passes expose these */ }
-      }
-    }
-    for (let i = 0; i < o.getChildrenCount(); i++) this.liftRenderOrder(o.getChild(i))
+    liftOverScene(o, this.lifted, CARD_RENDER_ORDER_LIFT)
   }
 
   private text(column: SceneObject, value: string, role: "Headline1" | "Subheadline" | "Body" | "Caption", h: number, color: vec4): Text {

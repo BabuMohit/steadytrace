@@ -210,7 +210,7 @@ export class SteadyTraceSummaryUI extends BaseScriptComponent {
       `Total time: ${SteadyTraceSummaryUI.formatTime(data.totalSeconds)}`,
       `Parts completed: ${SteadyTraceSummaryUI.count(data.partsCompleted)}`,
       `Assignments completed: ${SteadyTraceSummaryUI.count(data.assignmentsCompleted)}`,
-      `Show me replays: ${SteadyTraceSummaryUI.count(data.showMeCount)}`
+      `Show again replays: ${SteadyTraceSummaryUI.count(data.showMeCount)}`
     ]
   }
 

@@ -15,8 +15,8 @@ import {applyTextRole, makeCardRect, dynamicText, obj, TextRole} from "./UIKitHe
 const REP_ROOT_NAME = "Status_RepCounter"
 const BANNER_ROOT_NAME = "Status_Banner"
 
-const REP_SIZE = new vec2(5, 1.5)
-const REP_VIEW_CM = 50
+const REP_SIZE = new vec2(7, 2)
+const REP_VIEW_CM = 90 // sized larger than the ~50 cm reading distance so it reads clearly
 const REP_ROLE: TextRole = "Body"
 
 const BANNER_SIZE = new vec2(15, 3)
@@ -97,6 +97,7 @@ export class SteadyTraceStatusUI extends BaseScriptComponent {
     // No backing: the raw Text sits directly in the root's plane (dynamicText lifts it +Z).
     const t = dynamicText(root, "Parts: 0", REP_ROLE, REP_SIZE.x, REP_SIZE.y, REP_TEXT)
     applyTextRole(t, REP_ROLE, REP_VIEW_CM)
+    ;(t as Text & {weight?: number}).weight = 700
     t.getSceneObject().name = "RepCounterText"
     this.repText = t
   }
