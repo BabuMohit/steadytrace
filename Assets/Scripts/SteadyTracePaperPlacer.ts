@@ -37,6 +37,17 @@ const HIT_HOLD_S = 0.8;
 /** Default (no surface) spot: paper centre this far ahead and below the eyes — the seated layout. */
 const DEFAULT_AHEAD_CM = 32;
 const DEFAULT_BELOW_CM = 30;
+/**
+ * While searching (no table under the gaze yet) the outline floats just below the card, at the card's
+ * distance, tilted toward the wearer so it reads as a sheet of paper, and follows the head — always fully
+ * in view, never tucked under the chin or sunk into the table. It is a scaled-down "this is what I'm
+ * looking for" indicator: its centre sits FLOAT_CENTER_DOWN of the lower half-view below the line of sight
+ * and it spans at most FLOAT_HALF_FILL of that half-view each side. On a surface it grows to true A4.
+ */
+const FLOAT_TILT_TO_EYE = 0.8; // 0 = lying flat, 1 = facing the eye squarely
+const FLOAT_CENTER_DOWN = 0.55;
+const FLOAT_HALF_FILL = 0.28;
+const FLOAT_FOLLOW_RATE = 6;
 const GHOST_LIFT_CM = 0.15;
 const OUTLINE_CM = 0.25;
 const CORNER_CM = 3.0;
@@ -79,8 +90,13 @@ const CARD_FOLLOW_RATE = 6;
 const CARD_HALF_W_CM = 10;
 const CARD_HALF_H_CM = 7.25;
 const CARD_VIEW_FILL = 0.4;
-/** The raise may use at most this share of the vertical half-view (the rest is for the card itself). */
-const CARD_RAISE_MAX_FILL = 0.4;
+/**
+ * Paper step: the card moves to the TOP of the view (its top edge at CARD_RAISED_TOP of the upper half-view,
+ * using at most CARD_RAISED_FILL of it each side of its centre), so the paper and the outline under the gaze
+ * stay uncovered. Never lower than the original 9 cm-at-65 cm lift.
+ */
+const CARD_RAISED_FILL = 0.3;
+const CARD_RAISED_TOP = 0.95;
 const CARD_MAX_AHEAD_CM = 200;
 
 export type CardMode = "head" | "raised" | "hidden";
@@ -108,6 +124,11 @@ export class SteadyTracePaperPlacer extends BaseScriptComponent {
     private ghostPos: vec3 = vec3.zero();
     private ghostYaw = 0;
     private ghostPlaced = false;
+    /** What is drawn (smoothed): on the surface, or floating in view while searching. */
+    private visPos: vec3 = vec3.zero();
+    private visRot: quat = quat.quatIdentity();
+    private visScale = 1;
+    private visPlaced = false;
     private hitPos: vec3 | null = null;
     private hitAt = -1000;
     private editorSurface: { top: vec3; radius: number } | null = null;
@@ -174,6 +195,7 @@ export class SteadyTracePaperPlacer extends BaseScriptComponent {
     startSearching(): void {
         this.active = true;
         this.ghostPlaced = false;
+        this.visPlaced = false;
         this.ensureGhost();
         this.ensureSession();
         if (this.ghost) this.ghost.enabled = true;
@@ -311,14 +333,64 @@ export class SteadyTracePaperPlacer extends BaseScriptComponent {
             while (d < -Math.PI) d += 2 * Math.PI;
             this.ghostYaw += d * (1 - Math.exp(-dt * 4));
         }
+        // Drawn pose: flat on the surface once found; until then floating fully in view (see FLOAT_*).
+        // ghostPos/ghostYaw stay the logical pose (the lock fallback uses the comfortable default spot).
+        let wantPos: vec3;
+        let wantRot: quat;
+        let wantScale = 1;
+        if (found) {
+            wantPos = this.ghostPos.add(new vec3(0, GHOST_LIFT_CM, 0));
+            wantRot = quat.angleAxis(this.ghostYaw, vec3.up());
+        } else {
+            const f = this.floatingPose(head);
+            wantPos = f.pos;
+            wantRot = f.rot;
+            wantScale = f.scale;
+        }
+        if (!this.visPlaced || this.testRay) {
+            this.visPos = wantPos;
+            this.visRot = wantRot;
+            this.visScale = wantScale;
+            this.visPlaced = true;
+        } else {
+            const k = 1 - Math.exp(-dt * (found ? 8 : FLOAT_FOLLOW_RATE));
+            this.visPos = vec3.lerp(this.visPos, wantPos, k);
+            this.visRot = quat.slerp(this.visRot, wantRot, k);
+            this.visScale += (wantScale - this.visScale) * k;
+        }
         const t = this.ghost.getTransform();
-        t.setWorldPosition(this.ghostPos.add(new vec3(0, GHOST_LIFT_CM, 0)));
-        t.setWorldRotation(quat.angleAxis(this.ghostYaw, vec3.up()));
+        t.setWorldPosition(this.visPos);
+        t.setWorldRotation(this.visRot);
+        t.setWorldScale(new vec3(this.visScale, this.visScale, this.visScale));
         if (this.ghostMat) {
             // Faint white while searching; brightens to full cyan as the auto-lock hold completes.
             const k = found ? (this.near ? 0.45 + 0.55 * this.lockProgress : 0.3) : 0;
             this.ghostMat.mainPass.baseColor = vec4.lerp(SEARCH_COLOR, FOUND_COLOR, k);
         }
+    }
+
+    /**
+     * Searching pose: just below the card at the card's distance, scaled so the whole tilted sheet sits well
+     * inside the lower part of the view, its near edge toward the wearer.
+     */
+    private floatingPose(head: { pos: vec3; fwd: vec3; up: vec3 }): { pos: vec3; rot: quat; scale: number } {
+        const tans = this.halfViewTans();
+        const d = Math.max(30, this._cardDistance);
+        // Fit the sheet (conservatively its full half-height, and half-width) into the allowed share.
+        const fitH = (tans.v * FLOAT_HALF_FILL * d) / (PAPER_HEIGHT_CM / 2);
+        const fitW = (tans.h * 0.6 * d) / (PAPER_WIDTH_CM / 2);
+        const scale = Math.max(0.15, Math.min(1, fitH, fitW));
+        const pos = head.pos.add(head.fwd.uniformScale(d)).sub(head.up.uniformScale(tans.v * FLOAT_CENTER_DOWN * d));
+        const toEye = head.pos.sub(pos).normalize();
+        // Sheet normal between straight up and facing the eye.
+        let n = vec3.lerp(vec3.up(), toEye, FLOAT_TILT_TO_EYE);
+        if (n.length < 1e-3) n = vec3.up();
+        n = n.normalize();
+        // Local +Z (the sheet's near edge) toward the wearer, kept in the sheet's plane.
+        let near = toEye.sub(n.uniformScale(toEye.dot(n)));
+        if (near.length < 1e-3) near = head.up.uniformScale(-1).sub(n.uniformScale(-head.up.dot(n)));
+        if (near.length < 1e-3) near = new vec3(0, 0, 1);
+        return { pos: pos, rot: quat.lookAt(near.normalize(), n), scale: scale };
     }
 
     /** Restart the hold timer whenever the outline moves or turns noticeably, or leaves reach. */
@@ -379,13 +451,15 @@ export class SteadyTracePaperPlacer extends BaseScriptComponent {
     /** Distance and raise (cm) that keep the whole card inside the view. */
     private fitCard(raised: boolean): { dist: number; raise: number } {
         const tans = this.halfViewTans();
-        const tv = tans.v * CARD_VIEW_FILL;
+        const tv = tans.v * (raised ? CARD_RAISED_FILL : CARD_VIEW_FILL);
         const th = tans.h * CARD_VIEW_FILL;
-        const raiseTan = raised ? Math.min(CARD_RAISE_CM / CARD_AHEAD_CM, tv * CARD_RAISE_MAX_FILL) : 0;
         let dist = CARD_AHEAD_CM;
-        dist = Math.max(dist, CARD_HALF_H_CM / Math.max(0.01, tv - raiseTan));
+        dist = Math.max(dist, CARD_HALF_H_CM / Math.max(0.01, tv));
         dist = Math.max(dist, CARD_HALF_W_CM / Math.max(0.01, th));
         dist = Math.min(dist, CARD_MAX_AHEAD_CM);
+        if (!raised) return { dist: dist, raise: 0 };
+        // Card top just under the top of the view; never lower than the original lift.
+        const raiseTan = Math.max(CARD_RAISE_CM / CARD_AHEAD_CM, tans.v * CARD_RAISED_TOP - CARD_HALF_H_CM / dist);
         return { dist: dist, raise: raiseTan * dist };
     }
 
