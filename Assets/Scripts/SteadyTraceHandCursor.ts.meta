@@ -1,0 +1,53 @@
+- !<AssetImportMetadata/8ead2b45-2da8-486f-b5c3-3365931f6878>
+  ImportedAssetIds:
+    TypeScriptAsset: !<reference> ec6deb3d-7f73-4294-ac1b-7204b60aaf86
+  ImporterName: TypeScriptAssetImporter
+  PrimaryAsset: !<reference> ec6deb3d-7f73-4294-ac1b-7204b60aaf86
+  PackageType: NotAPackage
+  LegacyPackagePolicy: ~
+  ExtraData:
+    {}
+  AssetDataMap:
+    TypeScriptAsset: !<own> e69c647d-802c-49f0-8cbd-9e84ac2794ca
+  DependentFiles:
+    []
+  ImporterSettings: !<AssetImporterSettings>
+    {}
+  CompressionSettings: !<own> 00000000-0000-0000-0000-000000000000
+- !<TypeScriptAssetData/e69c647d-802c-49f0-8cbd-9e84ac2794ca>
+  SvgIcon: ""
+  SetupScript:
+    code: ""
+  Description: ""
+  VersionMajor: 0
+  VersionMinor: 0
+  VersionPatch: 0
+  VersionPrerelease: ""
+  UpdateOrder: 0
+  RunInEditor: false
+  ComponentUid: 632c38a4-be9c-405e-a10a-1994b964b6cf
+  ExportUid: 00000000-0000-0000-0000-000000000000
+  PackagePolicy: CanBeUnpacked
+  ScriptInputsHidden:
+    demoPen: false
+    openHand: false
+    pinchHand: false
+  ScriptTypesHidden:
+    {}
+  ReadMe: !<reference> 00000000-0000-0000-0000-000000000000
+  DeclarationFile: !<reference> 00000000-0000-0000-0000-000000000000
+  Tags:
+    []
+  Attachments:
+    []
+  DefaultScriptInputs:
+    - openHand: !<reference.Texture> 00000000-0000-0000-0000-000000000000
+      pinchHand: !<reference.Texture> 00000000-0000-0000-0000-000000000000
+      demoPen: !<MappingBased.AssignableType_1> 00000000-0000-0000-0000-000000000000
+  ScriptTypes:
+    -
+      {}
+  InputLines:
+    - '// @input Asset.Texture openHand {"hint":"Open hand sprite (pointing)"}'
+    - '// @input Asset.Texture pinchHand {"hint":"Closed / pinching hand sprite (selecting)"}'
+    - '// @input AssignableType_1 demoPen {"hint":"Demo pen: while its hand is over the paper, this cursor hides"}'

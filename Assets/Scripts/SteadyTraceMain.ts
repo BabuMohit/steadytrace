@@ -25,6 +25,8 @@ import {
     Assignment,
     DotState,
     GuideWidth,
+    Mood,
+    SessionLogRow,
     PartState,
     Phase,
     SessionSummaryData,
@@ -41,6 +43,9 @@ import {
     readyBanner,
     syncedNote,
 } from "./SteadyTraceSceneContracts";
+
+/** Most finished-assignment rows kept while offline (oldest dropped first). */
+const MAX_PENDING_LOGS = 50;
 
 /** How long the cyan "Heard: X" voice confirmation stays in the hint pill. */
 const HEARD_FLASH_SECONDS = 1.5;
@@ -101,14 +106,6 @@ export class SteadyTraceMain extends BaseScriptComponent {
     bannerSeconds: number = 2.0;
 
     @input
-    @hint("Opacity removed by one 'Fade'")
-    fadeStep: number = 0.25;
-
-    @input
-    @hint("Opacity floor")
-    minOpacity: number = 0.2;
-
-    @input
     voiceEnabled: boolean = true;
 
     @input
@@ -151,6 +148,18 @@ export class SteadyTraceMain extends BaseScriptComponent {
     private _placement: PaperPose | null = null;
     private _searchShown: SearchState | null = null;
     private _autoLocked = false;
+    /** Counters when the current assignment was entered, so each session_logs row is per assignment. */
+    private _asgStartTime = 0;
+    private _asgStartReps = 0;
+    private _asgStartShowMe = 0;
+    /** Finished assignments waiting for the mood check-in (then POSTed to session_logs together). */
+    private _pendingLogs: SessionLogRow[] = [];
+    /** Rows of the last session_logs write attempt, and whether it was stored. */
+    private _lastLogRows: SessionLogRow[] = [];
+    private _lastLogSaved = false;
+    private _logWrites = 0;
+    /** Portal ids PATCHed to status "completed" this run (LEAF / logging). */
+    private _completedPatched: string[] = [];
     private authoredRootPos: vec3 = vec3.zero();
     private authoredRootRot: quat = quat.quatIdentity();
     private guideLocal: vec3 = new vec3(0, -29.8, -32);
@@ -186,9 +195,8 @@ export class SteadyTraceMain extends BaseScriptComponent {
     }
 
     private onStart(): void {
-        // Brief: opacity never goes below 20%, whatever the Inspector says.
-        const floor = Math.min(1, Math.max(0.2, this.minOpacity));
-        this.session = new SteadyTraceSession(buildTodaysSeries(), getTime(), floor, this.fadeStep);
+        // The guide is always drawn at full opacity (no slider, no "Fade").
+        this.session = new SteadyTraceSession(buildTodaysSeries(), getTime());
         this.hideStandInsOnDevice();
         try {
             this.audio = new SteadyTraceAudioController(this.getSceneObject());
@@ -395,12 +403,12 @@ export class SteadyTraceMain extends BaseScriptComponent {
         }
         if (this.controlsStripUI) {
             this.controlsStripUI.onSelectAssignment.add((i: number) => this.selectAssignment(i));
-            this.controlsStripUI.onOpacityChanged.add((v: number) => this.setOpacity(v));
             this.controlsStripUI.onWidthSelected.add((w: GuideWidth) => this.setWidth(w));
             this.controlsStripUI.onSync.add(() => this.sync());
         }
         if (this.summaryUI) {
             this.summaryUI.onRestart.add(() => this.restart());
+            this.summaryUI.onMoodSelected.add((m: Mood) => this.selectMood(m));
         }
     }
 
@@ -411,8 +419,7 @@ export class SteadyTraceMain extends BaseScriptComponent {
             back: () => this.back(),
             showMe: () => this.showMe(),
             thicker: () => this.thicker(),
-            fade: () => this.fade(),
-            // Welcome: Continue / Next / Start move on; paper step: Start locks; session: the usual five.
+            // Welcome: Continue / Next / Start move on; paper step: Start locks; session: Next / Back / Show again / Thicker.
             start: () => {
                 if (this._onboarding === "welcome") this.continueOnboarding();
                 else this.startFromPaper();
@@ -482,7 +489,6 @@ export class SteadyTraceMain extends BaseScriptComponent {
         }
         // Assignment finished (assignmentComplete | seriesComplete).
         const number = this.session.assignmentIndex + 1;
-        const finishedId = this.currentAssignmentId;
         this.playComplete();
         if (!this.session.isImage) {
             this.guideRenderer.applyPartStates(this.session.partStates, -1, true);
@@ -490,7 +496,7 @@ export class SteadyTraceMain extends BaseScriptComponent {
         this.guideRenderer.fadeOutAll(-1); // renderer's fadeOutSeconds @input (0.6 s)
         this.refreshButtons();
         this.showBanner(completeBanner(number), this.bannerSeconds);
-        this.reportCompletion(finishedId);
+        this.recordCompletion();
         print("[SteadyTrace] assignment " + number + " complete (" + result + "), reps=" + this.session.repCount
             + ", assignments=" + this.session.assignmentsCompleted);
 
@@ -535,22 +541,6 @@ export class SteadyTraceMain extends BaseScriptComponent {
         if (!this.isLive()) return;
         this.session.thicker();
         this.applyWidth();
-    }
-
-    setOpacity(value: number): void {
-        if (!this.isLive()) return;
-        const v = this.session.setOpacity(value);
-        this.guideRenderer.setOpacity(v);
-        if (this.controlsStripUI) this.controlsStripUI.setOpacity(v);
-        print("[SteadyTrace] opacity -> " + v.toFixed(2));
-    }
-
-    fade(): void {
-        if (!this.isLive()) return;
-        const v = this.session.fade();
-        this.guideRenderer.setOpacity(v);
-        if (this.controlsStripUI) this.controlsStripUI.setOpacity(v);
-        print("[SteadyTrace] fade -> opacity " + v.toFixed(2));
     }
 
     selectAssignment(index: number): void {
@@ -677,6 +667,10 @@ export class SteadyTraceMain extends BaseScriptComponent {
     get lastVoiceCommand(): string { return this.voice ? this.voice.lastCommand : ""; }
     /** Live partial transcripts received so far — > 0 proves the microphone audio is reaching ASR. */
     get voicePartialCount(): number { return this.voice ? this.voice.partialCount : 0; }
+    /** The last final phrase as the matcher saw it (lower-case, punctuation removed). */
+    get lastVoiceHeard(): string { return this.voice ? this.voice.lastHeard : ""; }
+    /** Whether an ASR transcription session is currently running. */
+    get voiceListening(): boolean { return this.voice ? this.voice.isListening : false; }
 
     /**
      * Mic button: restart the listening session and confirm on the pill. Shows "Listening…" in cyan when
@@ -715,6 +709,13 @@ export class SteadyTraceMain extends BaseScriptComponent {
     /** Current assignment's doctor_note and whether it is showing under the Ready banner. */
     get doctorNote(): string { return this._doctorNote; }
     get remoteImageAssignmentId(): string { return this._remoteImageFor; }
+    /** session_logs rows waiting for the mood check-in (or for a connection). */
+    get pendingSessionLogs(): SessionLogRow[] { return this._pendingLogs.slice(); }
+    /** Rows of the last session_logs write, and whether the portal stored them. */
+    get lastSessionLogs(): SessionLogRow[] { return this._lastLogRows.slice(); }
+    get lastSessionLogsSaved(): boolean { return this._lastLogSaved; }
+    /** Portal assignment ids PATCHed to status "completed" so far. */
+    get completedAssignmentIds(): string[] { return this._completedPatched.slice(); }
     get doctorNoteVisible(): boolean { return this._doctorNoteVisible; }
     get isStarted(): boolean { return this.started; }
     /** "welcome" → "place" (find your paper) → "done" (session running on the placed sheet). */
@@ -737,6 +738,9 @@ export class SteadyTraceMain extends BaseScriptComponent {
         }
         this._assignmentEntries++;
         this._remoteImageFor = "";
+        this._asgStartTime = getTime();
+        this._asgStartReps = this.session.repCount;
+        this._asgStartShowMe = this.session.showMeCount;
         if (this.refsOk) {
             this.guideRenderer.loadAssignment(a, this.session.width, this.session.opacity);
             if (!this.session.isImage) {
@@ -748,7 +752,6 @@ export class SteadyTraceMain extends BaseScriptComponent {
         if (this.controlsStripUI) {
             this.controlsStripUI.setSelectedAssignment(this.session.assignmentIndex);
             this.controlsStripUI.setWidth(this.session.width);
-            this.controlsStripUI.setOpacity(this.session.opacity);
             this.controlsStripUI.setWidthEnabled(!this.session.isImage);
         }
         this.refreshButtons();
@@ -804,6 +807,7 @@ export class SteadyTraceMain extends BaseScriptComponent {
     private hideSummaryCard(): void {
         if (!this._summaryVisible) return;
         this._summaryVisible = false;
+        if (this._pendingLogs.length > 0) this.flushSessionLogs(null); // closed without a mood
         if (this.summaryUI) this.summaryUI.hideSummary();
         print("[SteadyTrace] summary hidden");
     }
@@ -891,22 +895,81 @@ export class SteadyTraceMain extends BaseScriptComponent {
         print("[SteadyTrace] sync offline (" + reason + ") — using local series");
     }
 
-    private reportCompletion(assignmentId: string): void {
+    /**
+     * A finished assignment: queue its session_logs row (sent with the mood from the Summary card) and
+     * PATCH the portal assignment to status "completed" right away. Layer 2 never breaks Layer 1.
+     */
+    private recordCompletion(): void {
+        if (!this.session) return;
+        const a = this.session.assignment;
+        if (!a) return;
         const cloud = this.cloudSync;
-        if (!cloud || !this.session || !assignmentId) return;
+        const row: SessionLogRow = {
+            patient_code: cloud ? cloud.patient : "",
+            assignment_id: a.portal_id !== undefined ? a.portal_id : null,
+            assignment_title: a.title,
+            // An image assignment is one whole drawing (it has no parts), so a finished one counts as 1.
+            parts_completed: this.session.isImage ? 1 : Math.max(0, this.session.repCount - this._asgStartReps),
+            replays_used: Math.max(0, this.session.showMeCount - this._asgStartShowMe),
+            duration_seconds: Math.max(0, Math.round(getTime() - this._asgStartTime)),
+            mood: null,
+        };
+        this._pendingLogs.push(row);
+        print("[SteadyTrace] completion logged: " + JSON.stringify(row));
+        if (!cloud || a.portal_id === undefined) return;
         try {
             if (!cloud.isConfigured) return;
-            cloud.reportCompletion({
-                assignmentId: assignmentId,
-                status: "completed",
-                reps: this.session.repCount,
-                durationSeconds: Math.round(this.session.elapsedSeconds(getTime())),
-                completedAt: new Date().toISOString(),
-            }).then((ok: boolean) => {
-                print("[SteadyTrace] sync: completion " + assignmentId + (ok ? " saved" : " not saved"));
+            const id = "" + a.portal_id;
+            cloud.markAssignmentCompleted(a.portal_id).then((ok: boolean) => {
+                if (ok) this._completedPatched.push(id);
             }).catch(() => { /* Layer 2 never breaks Layer 1 */ });
         } catch (e) {
-            print("[SteadyTrace] sync: report failed " + e);
+            print("[SteadyTrace] sync: status update failed " + e);
+        }
+    }
+
+    /** Mood from the Summary card: attach it to every pending row and send them. */
+    selectMood(mood: Mood): void {
+        print("[SteadyTrace] mood check-in: " + mood);
+        this.flushSessionLogs(mood);
+    }
+
+    /** POST the pending rows to session_logs. Rows that can't be stored stay pending for the next try. */
+    private flushSessionLogs(mood: Mood | null): void {
+        if (this._pendingLogs.length === 0) {
+            if (this.summaryUI && mood) this.summaryUI.setMoodStatus("Thanks — noted");
+            return;
+        }
+        const rows = this._pendingLogs.map((r) => ({ ...r, mood: r.mood ? r.mood : mood }));
+        this._pendingLogs = [];
+        this._lastLogRows = rows;
+        this._lastLogSaved = false;
+        this._logWrites++;
+        const write = this._logWrites;
+        const cloud = this.cloudSync;
+        const keep = (why: string) => {
+            // Offline / unconfigured: keep them (with the mood) for the next flush, oldest first.
+            this._pendingLogs = rows.concat(this._pendingLogs).slice(-MAX_PENDING_LOGS);
+            if (this.summaryUI && mood && this._summaryVisible) this.summaryUI.setMoodStatus("Thanks — saved on this device");
+            print("[SteadyTrace] session_logs kept locally (" + why + "): " + rows.length + " row(s)");
+        };
+        if (!cloud || !cloud.isConfigured) {
+            keep("sync not configured");
+            return;
+        }
+        if (this.summaryUI && mood) this.summaryUI.setMoodStatus("Thanks — sending…");
+        try {
+            cloud.logSessions(rows).then((ok: boolean) => {
+                if (write !== this._logWrites) return;
+                this._lastLogSaved = ok;
+                if (!ok) {
+                    keep(cloud.lastStatus);
+                    return;
+                }
+                if (this.summaryUI && mood && this._summaryVisible) this.summaryUI.setMoodStatus("Thanks — sent to your therapist");
+            }).catch(() => keep("error"));
+        } catch (e) {
+            keep("" + e);
         }
     }
 

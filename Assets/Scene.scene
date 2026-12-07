@@ -570,6 +570,7 @@
     - !<own> 9c415251-c9e3-4e3a-960e-72486c43bd49
     - !<own> e02d5d42-8e27-4d1c-9297-d94ea992603b
     - !<own> d576a2ea-c665-4a0f-957d-3ca6606063c5
+    - !<own> 64b004e7-7a61-4d94-b3d7-e8077d44af1e
   Components:
     - !<own> f0c3fab2-25f5-47ae-b981-58081a31f052
 - !<RenderMeshVisual/1f969daa-5809-4500-b314-98d91ccba131>
@@ -921,6 +922,9 @@
       summaryCardRoot: !<reference.SceneObject> 9c415251-c9e3-4e3a-960e-72486c43bd49
       checkCircleIcon: !<reference.Texture> 01288b24-a406-4176-bb07-374cf4921c14
       restartIcon: !<reference.Texture> b2a593ee-64ad-4e71-a84d-09b4ee89cd8b
+      moodEnergizedIcon: !<reference.Texture> 44e9f23b-d09d-4250-ab39-0bf52a808b8a
+      moodSteadyIcon: !<reference.Texture> e7f797be-6001-4608-be6c-124815bdd951
+      moodTiredIcon: !<reference.Texture> 92b6fe76-f2ee-4bfa-a038-731b1b20c8fc
   ScriptTypes:
     "":
       {}
@@ -943,7 +947,6 @@
       arrowForwardIcon: !<reference.Texture> 7c625408-bfe6-4909-8493-cdbe22d50d52
       replayIcon: !<reference.Texture> eac0760e-240a-4e35-b614-fe7b97809449
       micIcon: !<reference.Texture> 1318c4e5-eae5-4a41-b228-35209f2fb22b
-      palmCursorIcon: !<reference.Texture> 61e0e965-dec1-4b7b-9e7d-f3ceb960d229
   ScriptTypes:
     "":
       {}
@@ -1261,7 +1264,7 @@
     supabaseUrl: true
     supabaseAnonKey: true
     assignmentsTable: true
-    sessionsTable: true
+    sessionLogsTable: true
     requestTimeoutSec: true
     internetModule: true
     remoteMediaModule: true
@@ -1269,11 +1272,11 @@
     {}
   ScriptInputs:
     "":
-      patientCode: ""
-      supabaseUrl: ""
-      supabaseAnonKey: ""
+      patientCode: rajesh-01
+      supabaseUrl: "https://fdrsdxixltlynkfqiarh.supabase.co"
+      supabaseAnonKey: sb_publishable_xYJ--3M3_QniVQBOHSEXCA_F-F0yj5n
       assignmentsTable: assignments
-      sessionsTable: sessions
+      sessionLogsTable: session_logs
       requestTimeoutSec: !<float> 6.000000
       internetModule: !<reference.InternetModule> 00000000-0000-0000-0000-000000000000
       remoteMediaModule: !<reference.RemoteMediaModule> 00000000-0000-0000-0000-000000000000
@@ -1391,6 +1394,21 @@
     - !<own> cd42dd0c-16e8-48f6-8753-21c562787a59
   Components:
     - !<own> 37cab03f-f482-4536-baf2-f7a9f5252148
+- !<SceneObject/64b004e7-7a61-4d94-b3d7-e8077d44af1e>
+  PrefabRemaps:
+    []
+  Name: HandCursor
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    - !<own> d11c4d2f-66a2-4374-8af0-10017075e988
 - !<ScriptComponent/64f27597-c99d-4c59-8a08-05459cc2258d>
   PrefabRemaps:
     []
@@ -2338,7 +2356,6 @@
       switcherRoot: !<reference.SceneObject> 3cc8d17b-f927-415d-910f-26f7f42c98fb
       guideRoot: !<reference.SceneObject> c1f2a412-4362-424a-b1a3-218eb6b77ecd
       syncRoot: !<reference.SceneObject> e954c98e-4807-41d6-a821-9de4ec927dfd
-      opacityIcon: !<reference.Texture> a89c5a20-31da-4387-bd6c-eafecdb10ff9
       lineWeightIcon: !<reference.Texture> 25a758d7-be4f-4705-87a9-5cbf7a952ec4
       syncIcon: !<reference.Texture> 57435902-f105-4270-a8af-996dfbcece4d
   ScriptTypes:
@@ -2728,6 +2745,24 @@
     - !<own> bb9036be-541f-49e7-9554-c297d354da21
   Components:
     []
+- !<ScriptComponent/d11c4d2f-66a2-4374-8af0-10017075e988>
+  PrefabRemaps:
+    []
+  Name: SteadyTraceHandCursor
+  Enabled: true
+  ScriptAsset: !<reference> ec6deb3d-7f73-4294-ac1b-7204b60aaf86
+  ScriptInputsDefault:
+    {}
+  ScriptTypesDefault:
+    {}
+  ScriptInputs:
+    "":
+      openHand: !<reference.Texture> 58e9d6a0-63e9-46be-b564-c3ff0264b8b4
+      pinchHand: !<reference.Texture> 2db16191-cc96-4764-b311-131a9044843b
+      demoPen: !<MappingBased.AssignableType_1> a06c6873-21e7-4bbf-bde9-ee6086dc10a3
+  ScriptTypes:
+    "":
+      {}
 - !<ScriptComponent/d3e2fbc5-8795-4913-9af6-c8626f8e6d9c>
   PrefabRemaps:
     []
@@ -3114,8 +3149,6 @@
   ScriptInputsDefault:
     onboardingEnabled: true
     bannerSeconds: true
-    fadeStep: true
-    minOpacity: true
     voiceEnabled: true
     soundEnabled: true
     autoSyncOnStart: true
@@ -3134,8 +3167,6 @@
       paperPlacer: !<MappingBased.AssignableType_8> fe5e1bd1-fa37-4805-8c08-3f0fa54a15de
       onboardingEnabled: true
       bannerSeconds: !<float> 2.000000
-      fadeStep: 0.250000
-      minOpacity: 0.200000
       voiceEnabled: true
       soundEnabled: true
       autoSyncOnStart: false

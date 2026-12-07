@@ -473,6 +473,7 @@ function normalizeRow(row: any): Assignment | null {
         default_opacity: opacity,
         parts: parts,
         fresh_sheet_each_part: row.fresh_sheet_each_part === true,
+        portal_id: row.id,
     };
     const extras: [keyof Assignment, any][] = [
         ["patient_code", row.patient_code], ["clinical_framework", row.clinical_framework],

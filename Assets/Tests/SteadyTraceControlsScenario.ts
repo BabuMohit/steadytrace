@@ -1,11 +1,11 @@
 /**
- * Done criterion 2 — Show me replay, Guide Width toggles, Opacity slider.
- * Real UI: ShowMeButton, WidthMedium/WidthFine/WidthWide, OpacitySlider (drag).
- * API: setOpacity(0.5) for an exact-value check (a drag cannot land on an exact value).
+ * Done criterion 2 — Show me replay, Guide Width toggles, guide always at full opacity.
+ * Real UI: ShowMeButton, WidthMedium/WidthFine/WidthWide. The opacity slider is gone.
  */
 import {Scenario} from "Leaf.lspkg/Scenarios/scenario/Scenario"
 import {expect} from "Leaf.lspkg/Utils/common/Expect"
-import {sleep} from "Leaf.lspkg/Utils/common/Utils"
+import {findSceneObjectByName, sleep} from "Leaf.lspkg/Utils/common/Utils"
+import {Button} from "UIKit.lspkg/Scripts/Components/Button/Button"
 import {
   SteadyTraceLeafInteractor,
   childColor,
@@ -13,7 +13,6 @@ import {
   getMain,
   guideChild,
   near,
-  textOf,
   tlog,
   waitFor,
   waitForReadyAndResting,
@@ -68,25 +67,23 @@ export class SteadyTraceControlsScenario extends Scenario {
     expect(main.lineWidth).toBe("wide")
     expect(main.lineWidthCm).toBe(wWide)
 
-    // ---- Opacity slider (real UI drag), from 100 % toward lower.
-    const op0 = main.guideOpacity
-    const slider = ui.findButton("OpacitySlider")
-    tlog("opacity before drag=" + op0 + " label=" + textOf("OpacityLabel"))
-    await ui.drag(slider, new vec3(-0.1, 0, 0), 1800)
-    await sleep(600)
-    const op1 = main.guideOpacity
-    tlog("opacity after slider drag=" + op1 + " rendered=" + main.renderedOpacity + " label=" + textOf("OpacityLabel"))
-    expect(op1 < op0 - 0.05).toBe(true)
-    expect(near(main.renderedOpacity, op1, 0.001)).toBe(true)
-    expect(await waitFor(() => near(main.partAlpha(0), op1, 0.02), 1500)).toBe(true)
+    // ---- No opacity slider: the guide is always at maximum visibility.
+    expect(!findSceneObjectByName("OpacitySlider")).toBe(true)
+    expect(!findSceneObjectByName("OpacityLabel")).toBe(true)
+    expect(main.guideOpacity).toBe(1)
+    expect(near(main.renderedOpacity, 1, 0.001)).toBe(true)
+    expect(await waitFor(() => near(main.partAlpha(0), 1, 0.02), 1500)).toBe(true)
     const c1 = childColor(main, "GuideRibbon_0")
-    tlog("ribbon0 material alpha after drag=" + (c1 ? c1.w : "null"))
-    expect(near(c1.w, op1, 0.02)).toBe(true)
+    tlog("full opacity: guide=" + main.guideOpacity + " rendered=" + main.renderedOpacity + " ribbon alpha=" + (c1 ? c1.w : "null"))
+    expect(near(c1.w, 1, 0.02)).toBe(true)
 
-    // ---- Exact value through the API (a drag cannot land on an exact number).
-    main.setOpacity(0.5)
-    expect(near(main.guideOpacity, 0.5, 0.001)).toBe(true)
-    expect(await waitFor(() => near(childColor(main, "GuideRibbon_0").w, 0.5, 0.02), 1500)).toBe(true)
-    tlog("API setOpacity(0.5): material alpha=" + childColor(main, "GuideRibbon_0").w + " label=" + textOf("OpacityLabel"))
+    // ---- Bigger width buttons: each Wide / Medium / Fine toggle is at least 6 x 2.9 cm.
+    for (const n of ["WidthWide", "WidthMedium", "WidthFine"]) {
+      const o = findSceneObjectByName(n)
+      const b = o ? (o.getComponent(Button.getTypeName()) as Button) : null
+      const size: vec3 | undefined = b ? b.size : undefined
+      tlog(n + " size=" + (size ? size.toString() : "?"))
+      if (size) expect(size.x >= 6 && size.y >= 2.9).toBe(true)
+    }
   }
 }

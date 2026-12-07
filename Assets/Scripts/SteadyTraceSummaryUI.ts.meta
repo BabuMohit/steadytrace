@@ -30,6 +30,9 @@
   PackagePolicy: CanBeUnpacked
   ScriptInputsHidden:
     checkCircleIcon: false
+    moodEnergizedIcon: false
+    moodSteadyIcon: false
+    moodTiredIcon: false
     restartIcon: false
     summaryCardRoot: false
   ScriptTypesHidden:
@@ -44,6 +47,9 @@
     - summaryCardRoot: !<reference.SceneObject> 00000000-0000-0000-0000-000000000000
       checkCircleIcon: !<reference.Texture> 00000000-0000-0000-0000-000000000000
       restartIcon: !<reference.Texture> 00000000-0000-0000-0000-000000000000
+      moodEnergizedIcon: !<reference.Texture> 00000000-0000-0000-0000-000000000000
+      moodSteadyIcon: !<reference.Texture> 00000000-0000-0000-0000-000000000000
+      moodTiredIcon: !<reference.Texture> 00000000-0000-0000-0000-000000000000
   ScriptTypes:
     -
       {}
@@ -51,3 +57,6 @@
     - // @input SceneObject summaryCardRoot
     - // @input Asset.Texture checkCircleIcon
     - // @input Asset.Texture restartIcon
+    - // @input Asset.Texture moodEnergizedIcon
+    - // @input Asset.Texture moodSteadyIcon
+    - // @input Asset.Texture moodTiredIcon

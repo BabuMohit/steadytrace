@@ -67,6 +67,8 @@ export interface Assignment {
     clinical_framework?: string;
     status?: string;
     doctor_note?: string;
+    /** The row's id exactly as the portal sent it (number or string). Absent for the bundled series. */
+    portal_id?: number | string;
     guide_width: GuideWidth;
     default_opacity: number;
     parts: GuidePart[];
@@ -88,12 +90,22 @@ export interface SessionSummaryData {
 }
 
 /** Layer 2 write-back record (maps to the `sessions` table). */
-export interface CompletionReport {
-    assignmentId: string;
-    status: "completed";
-    reps: number;
-    durationSeconds: number;
-    completedAt: string;
+/** Mood check-in on the Session Summary card. */
+export type Mood = "energized" | "steady" | "tired";
+export const MOODS: Mood[] = ["energized", "steady", "tired"];
+
+/**
+ * One row of the portal's `session_logs` table, written once per finished assignment.
+ * assignment_id is the portal id (number or string as the portal sent it), or null for the bundled series.
+ */
+export interface SessionLogRow {
+    patient_code: string;
+    assignment_id: number | string | null;
+    assignment_title: string;
+    parts_completed: number;
+    replays_used: number;
+    duration_seconds: number;
+    mood: Mood | null;
 }
 
 /** Result of SteadyTraceSession.next(). */

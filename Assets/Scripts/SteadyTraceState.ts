@@ -2,7 +2,7 @@
  * SteadyTraceState — pure session state machine for SteadyTrace.
  *
  * Owns: the assignment queue position, part progression, counters (reps, assignments,
- * show-me), guide width/opacity, and the session phase.
+ * show-me), guide width (the guide is always fully opaque), and the session phase.
  * Must not: touch the scene, create components, read time, use timers or print.
  * Time is always passed in by the caller (seconds).
  */
@@ -15,7 +15,7 @@ import {
     Phase,
     SessionSummaryData,
 } from "./SteadyTraceTypes";
-import { FADE_STEP, GUIDE_WIDTH_ORDER, MIN_OPACITY, clamp } from "./SteadyTraceSceneContracts";
+import { GUIDE_WIDTH_ORDER } from "./SteadyTraceSceneContracts";
 
 export class SteadyTraceSession {
     private _queue: Assignment[] = [];
@@ -29,17 +29,8 @@ export class SteadyTraceSession {
     private _opacity: number = 1;
     private _phase: Phase = "ready";
     private _startTime: number = 0;
-    private readonly _minOpacity: number;
-    private readonly _fadeStep: number;
 
-    constructor(
-        queue: Assignment[],
-        nowSec: number,
-        minOpacity: number = MIN_OPACITY,
-        fadeStep: number = FADE_STEP
-    ) {
-        this._minOpacity = minOpacity;
-        this._fadeStep = fadeStep;
+    constructor(queue: Assignment[], nowSec: number) {
         this._queue = queue ? queue.slice() : [];
         this._startTime = nowSec;
         this._opacity = 1;
@@ -162,7 +153,7 @@ export class SteadyTraceSession {
             this._partStates = a.parts.map((_p, i: number): PartState => (i === 0 ? "active" : "hidden"));
         }
         this._width = a.guide_width;
-        this._opacity = clamp(a.default_opacity, this._minOpacity, 1);
+        this._opacity = 1; // always maximum visibility; the portal's default_opacity is ignored
         this._phase = "ready";
         return true;
     }
@@ -260,16 +251,6 @@ export class SteadyTraceSession {
         }
         this._width = GUIDE_WIDTH_ORDER[idx - 1];
         return true;
-    }
-
-    setOpacity(value: number): number {
-        this._opacity = clamp(value, this._minOpacity, 1);
-        return this._opacity;
-    }
-
-    fade(): number {
-        this._opacity = Math.max(this._minOpacity, this._opacity - this._fadeStep);
-        return this._opacity;
     }
 
     // ---- internals ----

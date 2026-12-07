@@ -33,9 +33,7 @@
     bannerSeconds: false
     cloudSync: false
     controlsStripUI: false
-    fadeStep: false
     guideRenderer: false
-    minOpacity: false
     onboardingEnabled: false
     onboardingUI: false
     paperPlacer: false
@@ -64,8 +62,6 @@
       paperPlacer: !<MappingBased.AssignableType_8> 00000000-0000-0000-0000-000000000000
       onboardingEnabled: true
       bannerSeconds: !<float> 2.000000
-      fadeStep: 0.250000
-      minOpacity: 0.200000
       voiceEnabled: true
       soundEnabled: true
       autoSyncOnStart: false
@@ -84,8 +80,6 @@
     - '// @input AssignableType_8 paperPlacer {"hint":"Gaze/World Query paper placement"}'
     - '// @input bool onboardingEnabled = true {"hint":"Start with the welcome card and paper placement (off = open straight on the authored sheet)"}'
     - '// @input float bannerSeconds = 2 {"hint":"Seconds each transition banner stays up", "widget":"slider", "min":0.5, "max":5, "step":0.1}'
-    - "// @input float fadeStep = 0.25 {\"hint\":\"Opacity removed by one 'Fade'\"}"
-    - '// @input float minOpacity = 0.2 {"hint":"Opacity floor"}'
     - // @input bool voiceEnabled = true
     - // @input bool soundEnabled = true
     - '// @input bool autoSyncOnStart {"hint":"Fetch the Snap Cloud queue once at start (Layer 2)"}'

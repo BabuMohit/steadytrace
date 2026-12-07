@@ -1,14 +1,16 @@
 /**
  * SteadyTraceCloudSync — Layer 2 (isolated) Snap Cloud / Supabase REST sync.
  *
- * Owns: loading a patient's assignment queue, writing completion back, and
- * loading remote guide images. Layer 1 never depends on it: every public method
- * resolves (never rejects, never throws) and returns null/false on any error,
- * offline, timeout, or unconfigured state.
+ * Owns: loading a patient's assignment queue, writing session logs + assignment status back, and
+ * loading remote guide images. Layer 1 never depends on it: every public method resolves (never
+ * rejects, never throws) and returns null/false on any error, offline, timeout, or unconfigured state.
+ *
+ * All HTTP goes through one transport, so LEAF can swap in a stub (useTestTransport) and exercise the
+ * real request/parse path without a network.
  *
  * onAwake only resolves modules (try/catch). No network, no cross-component calls.
  */
-import { Assignment, CompletionReport } from "./SteadyTraceTypes";
+import { Assignment, SessionLogRow } from "./SteadyTraceTypes";
 import { normalizeQueue } from "./SteadyTraceQueue";
 
 const TIMEOUT = "__steadytrace_timeout__";
@@ -17,13 +19,32 @@ const TIMEOUT = "__steadytrace_timeout__";
 const ASSIGNMENT_COLUMNS = "id,patient_code,title,clinical_framework,template_type,parts_json,image_url,"
     + "guide_width,default_opacity,step_order,is_active,status,doctor_note";
 
+/** A finished HTTP exchange: status + body text. */
+export interface SyncResponse {
+    status: number;
+    text: string;
+}
+
+/** Swappable HTTP layer. Resolve null for a network failure. */
+export interface SyncTransport {
+    request(url: string, method: string, headers: { [k: string]: string }, body: string | null): Promise<SyncResponse | null>;
+    loadImage?(url: string): Promise<Texture | null>;
+}
+
+/** Credentials used while a test transport is installed. */
+export interface SyncTestConfig {
+    patientCode: string;
+    supabaseUrl: string;
+    anonKey: string;
+}
+
 @component
 export class SteadyTraceCloudSync extends BaseScriptComponent {
     @input patientCode: string = "";
     @input supabaseUrl: string = "";
     @input supabaseAnonKey: string = "";
     @input assignmentsTable: string = "assignments";
-    @input sessionsTable: string = "sessions";
+    @input sessionLogsTable: string = "session_logs";
     @input requestTimeoutSec: number = 6;
     @input @allowUndefined internetModule: InternetModule;
     @input @allowUndefined remoteMediaModule: RemoteMediaModule;
@@ -31,6 +52,8 @@ export class SteadyTraceCloudSync extends BaseScriptComponent {
     private net: InternetModule | null = null;
     private media: RemoteMediaModule | null = null;
     private status: string = "unconfigured";
+    private testTransport: SyncTransport | null = null;
+    private testConfig: SyncTestConfig | null = null;
 
     onAwake(): void {
         this.net = this.internetModule ? this.internetModule : null;
@@ -55,21 +78,33 @@ export class SteadyTraceCloudSync extends BaseScriptComponent {
     }
 
     get isConfigured(): boolean {
-        return !!this.net
-            && this.trim(this.patientCode).length > 0
-            && this.trim(this.supabaseUrl).length > 0
-            && this.trim(this.supabaseAnonKey).length > 0;
+        return (!!this.net || !!this.testTransport)
+            && this.code().length > 0
+            && this.baseUrl().length > 0
+            && this.key().length > 0;
     }
 
     get lastStatus(): string {
         return this.status;
     }
 
+    get patient(): string {
+        return this.code();
+    }
+
+    /** LEAF: route every request through a stub with these credentials. Pass null to go back to the network. */
+    useTestTransport(transport: SyncTransport | null, config: SyncTestConfig | null = null): void {
+        this.testTransport = transport;
+        this.testConfig = transport ? config : null;
+        this.status = this.isConfigured ? "ok" : "unconfigured";
+        print("[SteadyTrace] sync: " + (transport ? "test transport installed" : "test transport removed"));
+    }
+
     async fetchQueue(): Promise<Assignment[] | null> {
         try {
             if (!this.ready()) return null;
             const url = this.baseUrl() + "/rest/v1/" + this.assignmentsTable
-                + "?patient_code=eq." + encodeURIComponent(this.trim(this.patientCode))
+                + "?patient_code=eq." + encodeURIComponent(this.code())
                 + "&is_active=eq.true&order=step_order.asc&select=" + ASSIGNMENT_COLUMNS;
             const res = await this.request(url, "GET", null, {});
             if (!res) return null;
@@ -78,9 +113,7 @@ export class SteadyTraceCloudSync extends BaseScriptComponent {
                 print("[SteadyTrace] sync: fetchQueue " + this.status);
                 return null;
             }
-            const text: string = await this.withTimeout(res.text());
-            if (text === TIMEOUT) { this.status = "offline"; return null; }
-            const rows = JSON.parse(text);
+            const rows = JSON.parse(res.text);
             if (!Array.isArray(rows) || rows.length === 0) {
                 this.status = "ok";
                 print("[SteadyTrace] sync: fetchQueue empty for patient");
@@ -97,42 +130,51 @@ export class SteadyTraceCloudSync extends BaseScriptComponent {
         }
     }
 
-    async reportCompletion(report: CompletionReport): Promise<boolean> {
+    /** POST rows to session_logs in one request (JSON array). true = stored. */
+    async logSessions(rows: SessionLogRow[]): Promise<boolean> {
         try {
-            if (!this.ready() || !report) return false;
-            const code = this.trim(this.patientCode);
-            const body = {
-                patient_code: code,
-                assignment_id: report.assignmentId,
-                status: report.status,
-                reps: report.reps,
-                duration_s: report.durationSeconds,
-                completed_at: report.completedAt,
-            };
-            const postRes = await this.request(this.baseUrl() + "/rest/v1/" + this.sessionsTable,
-                "POST", JSON.stringify(body), { "Prefer": "return=minimal" });
-            const posted = !!postRes && this.isOk(postRes.status);
-            if (postRes && !posted) this.status = "error: report HTTP " + postRes.status;
-
-            const patchUrl = this.baseUrl() + "/rest/v1/" + this.assignmentsTable
-                + "?id=eq." + encodeURIComponent(report.assignmentId)
-                + "&patient_code=eq." + encodeURIComponent(code);
-            const patchRes = await this.request(patchUrl, "PATCH",
-                JSON.stringify({ status: "completed" }), { "Prefer": "return=minimal" });
-            const patched = !!patchRes && this.isOk(patchRes.status);
-            if (posted) this.status = "ok";
-            print("[SteadyTrace] sync: report " + report.assignmentId + " post=" + posted + " patch=" + patched);
-            return posted;
+            if (!rows || rows.length === 0) return true;
+            if (!this.ready()) return false;
+            const res = await this.request(this.baseUrl() + "/rest/v1/" + this.sessionLogsTable,
+                "POST", JSON.stringify(rows), { "Prefer": "return=minimal" });
+            const ok = !!res && this.isOk(res.status);
+            if (res && !ok) this.status = "error: session_logs HTTP " + res.status + " " + res.text.slice(0, 160);
+            if (ok) this.status = "ok";
+            print("[SteadyTrace] sync: session_logs " + rows.length + " row(s) " + (ok ? "saved" : "NOT saved (" + this.status + ")"));
+            return ok;
         } catch (e) {
             this.status = "error: " + e;
-            print("[SteadyTrace] sync: reportCompletion failed " + e);
+            print("[SteadyTrace] sync: logSessions failed " + e);
+            return false;
+        }
+    }
+
+    /** PATCH assignments?id=eq.{id} with { status: "completed" }. true = updated. */
+    async markAssignmentCompleted(portalId: number | string): Promise<boolean> {
+        try {
+            if (portalId === null || portalId === undefined || ("" + portalId).length === 0) return false;
+            if (!this.ready()) return false;
+            const url = this.baseUrl() + "/rest/v1/" + this.assignmentsTable + "?id=eq." + encodeURIComponent("" + portalId);
+            const res = await this.request(url, "PATCH", JSON.stringify({ status: "completed" }), { "Prefer": "return=minimal" });
+            const ok = !!res && this.isOk(res.status);
+            if (res && !ok) this.status = "error: assignments PATCH HTTP " + res.status;
+            if (ok) this.status = "ok";
+            print("[SteadyTrace] sync: assignment " + portalId + " status=completed " + (ok ? "saved" : "NOT saved"));
+            return ok;
+        } catch (e) {
+            this.status = "error: " + e;
+            print("[SteadyTrace] sync: markAssignmentCompleted failed " + e);
             return false;
         }
     }
 
     async loadImage(url: string): Promise<Texture | null> {
         try {
-            if (!url || !this.net || !this.media) return null;
+            if (!url) return null;
+            if (this.testTransport) {
+                return this.testTransport.loadImage ? await this.testTransport.loadImage(url) : null;
+            }
+            if (!this.net || !this.media) return null;
             const net = this.net;
             const media = this.media;
             const load = new Promise<Texture | null>((resolve) => {
@@ -165,6 +207,7 @@ export class SteadyTraceCloudSync extends BaseScriptComponent {
 
     private ready(): boolean {
         if (!this.isConfigured) { this.status = "unconfigured"; return false; }
+        if (this.testTransport) return true;
         try {
             if (global.deviceInfoSystem && !global.deviceInfoSystem.isInternetAvailable()) {
                 this.status = "offline";
@@ -177,11 +220,11 @@ export class SteadyTraceCloudSync extends BaseScriptComponent {
         return true;
     }
 
-    /** Fetch with auth headers and timeout. Returns null (and sets status) on network error/timeout. */
+    /** One HTTP exchange with auth headers and timeout. Returns null (and sets status) on network error/timeout. */
     private async request(url: string, method: string, body: string | null,
-                          extra: { [k: string]: string }): Promise<Response | null> {
+                          extra: { [k: string]: string }): Promise<SyncResponse | null> {
         try {
-            const key = this.trim(this.supabaseAnonKey);
+            const key = this.key();
             const headers: { [k: string]: string } = {
                 "apikey": key,
                 "Authorization": "Bearer " + key,
@@ -189,20 +232,30 @@ export class SteadyTraceCloudSync extends BaseScriptComponent {
             };
             if (body !== null) headers["Content-Type"] = "application/json";
             for (const k in extra) headers[k] = extra[k];
-            const options: any = { method: method, headers: headers };
-            if (body !== null) options.body = body;
-            const res = await this.withTimeout(this.net!.fetch(url, options));
-            if (res === TIMEOUT) {
+            const exchange = this.testTransport
+                ? this.testTransport.request(url, method, headers, body)
+                : this.netRequest(url, method, headers, body);
+            const res = await this.withTimeout(exchange);
+            if (res === TIMEOUT || res === null) {
                 this.status = "offline";
-                print("[SteadyTrace] sync: " + method + " timed out");
+                print("[SteadyTrace] sync: " + method + " " + (res === TIMEOUT ? "timed out" : "failed (no connection)"));
                 return null;
             }
-            return res as Response;
+            return res as SyncResponse;
         } catch (e) {
             this.status = "offline";
             print("[SteadyTrace] sync: " + method + " network error " + e);
             return null;
         }
+    }
+
+    private async netRequest(url: string, method: string, headers: { [k: string]: string },
+                             body: string | null): Promise<SyncResponse | null> {
+        const options: any = { method: method, headers: headers };
+        if (body !== null) options.body = body;
+        const res: Response = await this.net!.fetch(url, options);
+        const text = await res.text();
+        return { status: res.status, text: text || "" };
     }
 
     /** Races p against a DelayedCallbackEvent; resolves TIMEOUT on expiry, never rejects. */
@@ -240,7 +293,16 @@ export class SteadyTraceCloudSync extends BaseScriptComponent {
     }
 
     private baseUrl(): string {
-        return this.trim(this.supabaseUrl).replace(/\/+$/, "");
+        const url = this.testConfig ? this.testConfig.supabaseUrl : this.supabaseUrl;
+        return this.trim(url).replace(/\/+$/, "");
+    }
+
+    private code(): string {
+        return this.trim(this.testConfig ? this.testConfig.patientCode : this.patientCode);
+    }
+
+    private key(): string {
+        return this.trim(this.testConfig ? this.testConfig.anonKey : this.supabaseAnonKey);
     }
 
     private trim(s: string): string {

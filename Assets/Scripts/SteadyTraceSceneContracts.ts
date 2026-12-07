@@ -56,10 +56,8 @@ export const MANDALA_SIZE_CM = 20.0;
 export const GUIDE_WIDTH_ORDER: GuideWidth[] = ["wide", "medium", "fine"];
 export const DEFAULT_WIDTH_CM: { [k: string]: number } = { wide: 0.6, medium: 0.35, fine: 0.18 };
 
-/** Opacity limits (brief: Fade = -25 %, never below 20 %). */
-export const MIN_OPACITY = 0.2;
+/** The guide is always drawn at full opacity. */
 export const MAX_OPACITY = 1.0;
-export const FADE_STEP = 0.25;
 
 /** Transition timings (seconds). */
 export const TIMINGS = {
@@ -72,7 +70,7 @@ export const TIMINGS = {
     dotMaxTravel: 5.0,
 };
 
-export const VOICE_HINT_TEXT = "Say: Next · Back · Show again · Thicker · Fade";
+export const VOICE_HINT_TEXT = "Say: Next · Back · Show again · Thicker";
 export const OFFLINE_NOTE = "Offline – using today's saved series";
 /** Seconds the sync notes stay under the Sync button. */
 export const SYNC_TOAST_SECONDS = 3.0;

@@ -10,10 +10,6 @@
 import Event, {PublicApi} from "InteractionKit.lspkg/Utils/Event"
 import {CanvasController} from "UIKit.lspkg/Scripts/Utility/CanvasController"
 import {IconLayout} from "UIKit.lspkg/Scripts/Components/Content/ElementContent"
-import {Interactable} from "InteractionKit.lspkg/Components/Interaction/Interactable/Interactable"
-import {CursorMode} from "InteractionKit.lspkg/Components/Interaction/InteractorCursor/InteractorCursor"
-import {CursorControllerProvider} from "InteractionKit.lspkg/Providers/CursorControllerProvider/CursorControllerProvider"
-import {InteractorEvent} from "InteractionKit.lspkg/Core/Interactor/InteractorEvent"
 import {UI_ACTIVE, UI_CARD, UI_TEXT, liftOverScene, styleTabletopButton} from "./SteadyTraceUIStyle"
 import {
   addButton,
@@ -43,12 +39,14 @@ const ROOT_HINT = "TableControls_VoiceHint"
  * The controls are read from ~45 cm, but text sized for that was too small on the see-through display;
  * these read clearly, and styleTabletopButton makes the labels bold.
  */
-const BUTTON_TEXT_DIST_CM = 150
-const SHOW_ME_TEXT_DIST_CM = 90
+const BUTTON_TEXT_DIST_CM = 170 // +13%: Back / Next labels
+const SHOW_ME_TEXT_DIST_CM = 102 // +13%: mic caption
+/** Show again label: icon stacked on top so the label gets the full 7 cm width on one line. */
+const SHOW_ME_LABEL_DIST_CM = 125
 const CAPTION_DIST_CM = 120
 
 const BIG_BTN_CM = 7
-/** Show again: a bar as wide as Next, right under it on the board (icon left of the label). */
+/** Show again: a bar as wide as Next, right under it on the board (icon above the label). */
 const SHOW_ME_W_CM = 7
 const SHOW_ME_H_CM = 3.6
 /** Nudge toward Next (local +Y) so the gap to the mic below is comfortable. */
@@ -69,7 +67,7 @@ const MIC_LIFT = new vec3(0, 1.0, 1.0)
 /** Caption under the mic when idle. The full command list lives in the Voice commands panel. */
 const MIC_CAPTION = "Voice"
 const MIC_CAPTION_OFF = "Voice off"
-const DEFAULT_HINT = "Say: Next · Back · Show again · Thicker · Fade"
+const DEFAULT_HINT = "Say: Next · Back · Show again · Thicker"
 const HINT_COLOR = UI_TEXT // #F5F7FA
 const HINT_COLOR_DIM = new vec4(0.961, 0.969, 0.98, 0.6) // voice unavailable: same off-white, dimmed
 const CARD_TEXT_LIFT_CM = 0.1
@@ -77,7 +75,8 @@ const CARD_TEXT_LIFT_CM = 0.1
 /**
  * Voice commands panel: head-locked in the middle of the view while open (lazy follow), 60 cm away.
  * Kept small and light for a see-through display: 17 x 11.5 cm at 60 cm = 16 x 11 degrees of the 36.6 degree
- * view, a faint backing (the room stays visible), and text sized for comfortable reading, not a billboard.
+ * view, a near-solid backing so the paper and controls behind it don't show through and compete
+ * with the command list, and text sized for comfortable reading, not a billboard.
  */
 const PANEL_W_CM = 17
 const PANEL_H_CM = 11.5
@@ -86,14 +85,13 @@ const PANEL_TEXT_DIST_CM = 68
 const PANEL_FOLLOW_RATE = 6
 /** The panel closes by itself after this long (or tap the mic again). Voice activity keeps it open. */
 const PANEL_OPEN_S = 15
-const PANEL_COLOR = new vec4(UI_CARD.x, UI_CARD.y, UI_CARD.z, 0.45)
+const PANEL_COLOR = new vec4(UI_CARD.x, UI_CARD.y, UI_CARD.z, 0.85)
 const PANEL_LIFT_WINDOW_S = 1.0
 const VOICE_COMMANDS: [string, string][] = [
   ["Next", "go to the next part"],
   ["Back", "go back one part"],
   ["Show again", "replay the path"],
   ["Thicker", "make the line wider"],
-  ["Fade", "make the line lighter"],
 ]
 
 // Primary = subtly filled, so the big table buttons read as targets at rest (audit: Secondary looked like empty outlines).
@@ -128,11 +126,6 @@ export class SteadyTraceTableControlsUI extends BaseScriptComponent {
   @input
   @allowUndefined
   micIcon: Texture
-
-  @input
-  @allowUndefined
-  @hint("Cursor shown while hovering the mic (a palm: tap me)")
-  palmCursorIcon: Texture
 
   // ─── Events (fields: exist before onAwake) ───────────────────────────────
   private onNextEvent = new Event<void>()
@@ -181,7 +174,6 @@ export class SteadyTraceTableControlsUI extends BaseScriptComponent {
   private panelLifted = new Set<BaseMeshVisual>()
   private panelLiftUntil = -1
   private camera: SceneObject | null = null
-  private micHoverWired = false
 
   private textOnlyFallbacks: string[] = []
 
@@ -395,12 +387,13 @@ export class SteadyTraceTableControlsUI extends BaseScriptComponent {
     })
     result.button.getSceneObject().name = stableName
     styleTabletopButton(result.button, result.content)
-    // Large, bold label. Square faces stack the icon on top; the Show again bar puts it on the left.
-    result.content.textSize = roleSize("Button", square ? BUTTON_TEXT_DIST_CM : SHOW_ME_TEXT_DIST_CM)
+    // Large, bold label with the icon stacked on top (the Show again bar too: side by side, the icon
+    // squeezed "Show again" onto two small lines).
+    result.content.textSize = roleSize("Button", square ? BUTTON_TEXT_DIST_CM : SHOW_ME_LABEL_DIST_CM)
     if (icon) {
-      result.content.iconLayout = square ? IconLayout.Top : IconLayout.Left
-      result.content.leadingIconSize = iconSizeCM
-      result.content.spacing = square ? 0.4 : 0.3
+      result.content.iconLayout = IconLayout.Top
+      result.content.leadingIconSize = square ? iconSizeCM : Math.min(iconSizeCM, 1.1)
+      result.content.spacing = square ? 0.4 : 0.15
     }
     return result.button
   }
@@ -430,8 +423,6 @@ export class SteadyTraceTableControlsUI extends BaseScriptComponent {
       mic.button.getSceneObject().name = "MicButton"
       styleTabletopButton(mic.button, mic.content)
       this.micContent = mic.content
-      this.wireMicHover(mic.button)
-      mic.button.onInitialized.add(() => this.wireMicHover(mic.button))
     } else {
       const mic = addButton(column, "Voice", MIC_CM, MIC_CM, () => this.onMicTapped(), {
         variant: {shape: "Round", style: "Primary"}
@@ -448,30 +439,6 @@ export class SteadyTraceTableControlsUI extends BaseScriptComponent {
     txt.horizontalAlignment = HorizontalAlignment.Left
     txt.getSceneObject().name = "VoiceHintText"
     this.hintTextComp = txt
-  }
-
-  /** While a hand / pointer hovers the mic, its cursor becomes a palm: "this is something to tap". */
-  private wireMicHover(button: Button): void {
-    if (this.micHoverWired || !this.palmCursorIcon) return
-    const interactable = button.getSceneObject().getComponent(Interactable.getTypeName()) as Interactable | null
-    if (!interactable) return
-    this.micHoverWired = true
-    const setCursor = (e: InteractorEvent, palm: boolean): void => {
-      try {
-        const cursor = CursorControllerProvider.getInstance().getCursorByInteractor(e.interactor)
-        if (!cursor) return
-        if (palm) {
-          cursor.customTexture = this.palmCursorIcon
-          cursor.cursorMode = CursorMode.Custom
-        } else {
-          cursor.cursorMode = CursorMode.Auto
-        }
-      } catch (err) {
-        // Cursor customisation is cosmetic; never let it break the button.
-      }
-    }
-    interactable.onHoverEnter.add((e) => setCursor(e, true))
-    interactable.onHoverExit.add((e) => setCursor(e, false))
   }
 
   private onMicTapped(): void {
@@ -640,7 +607,6 @@ export class SteadyTraceTableControlsUI extends BaseScriptComponent {
     if (!this.arrowForwardIcon) this.arrowForwardIcon = this.loadIcon("../Icons/arrow_forward.png", "arrow_forward")
     if (!this.replayIcon) this.replayIcon = this.loadIcon("../Icons/replay.png", "replay")
     if (!this.micIcon) this.micIcon = this.loadIcon("../Icons/mic.png", "mic")
-    if (!this.palmCursorIcon) this.palmCursorIcon = this.loadIcon("../Icons/back_hand.png", "back_hand")
   }
 
   private loadIcon(path: string, name: string): Texture | undefined {

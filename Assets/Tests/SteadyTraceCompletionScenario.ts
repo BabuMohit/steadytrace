@@ -120,6 +120,28 @@ export class SteadyTraceCompletionScenario extends Scenario {
     const restart = findSceneObjectByName("RestartButton")
     expect(restart !== null && restart.isEnabledInHierarchy).toBe(true)
 
+    // ---- Mood check-in: one session_logs row per finished assignment waits for the mood.
+    for (const n of ["MoodEnergized", "MoodSteady", "MoodTired"]) {
+      const b = findSceneObjectByName(n)
+      expect(!!b && b.isEnabledInHierarchy).toBe(true)
+    }
+    expect(textOf("MoodPromptText")).toBe("How are you feeling?")
+    const pending = main.pendingSessionLogs
+    tlog("pending session_logs: " + JSON.stringify(pending))
+    expect(pending.length).toBe(3)
+    expect(pending.every((r) => r.assignment_title.length > 0)).toBe(true)
+    expect(pending.map((r) => r.parts_completed).join(",")).toBe("2,3,4")
+    expect(pending.map((r) => r.replays_used).join(",")).toBe("1,0,0")
+    expect(pending.every((r) => r.assignment_id === null && r.mood === null)).toBe(true) // bundled series
+    await ui.tap("MoodSteady", 300) // real UI
+    tlog("after mood tap: status='" + textOf("MoodPromptText") + "' mood=" + main.summaryUI.getSelectedMood())
+    expect(main.summaryUI.getSelectedMood()).toBe("steady")
+    expect(main.summaryUI.isMoodLocked()).toBe(true)
+    // Sync is not configured in this scene: the rows (now with the mood) are kept for the next sync.
+    expect(textOf("MoodPromptText")).toBe("Thanks — saved on this device")
+    expect(main.pendingSessionLogs.length).toBe(3)
+    expect(main.pendingSessionLogs.every((r) => r.mood === "steady")).toBe(true)
+
     // ---- Restart (real UI) -> A1, counters reset.
     await ui.tap("RestartButton", 500)
     tlog("after restart: idx=" + main.currentAssignmentIndex + " reps=" + main.repCount + " asg=" + main.assignmentsCompleted

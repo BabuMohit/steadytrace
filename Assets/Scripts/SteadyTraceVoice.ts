@@ -7,7 +7,6 @@ export interface VoiceHandlers {
   back: () => void;
   showMe: () => void;
   thicker: () => void;
-  fade: () => void;
   /** Onboarding: lock the paper and begin ("start", "begin"). */
   start?: () => void;
   /** Onboarding: move on from the welcome card ("continue", "ready", "okay"). */
@@ -27,7 +26,7 @@ export interface VoiceHandlers {
 /** Throttle for logging live partial transcripts. */
 const PARTIAL_LOG_INTERVAL_S = 0.5;
 
-type VoiceCmd = "showMe" | "next" | "back" | "thicker" | "fade" | "start" | "continue";
+type VoiceCmd = "showMe" | "next" | "back" | "thicker" | "start" | "continue";
 
 /** What the confirmation flash shows for each command. */
 const LABELS: { [k in VoiceCmd]: string } = {
@@ -35,7 +34,6 @@ const LABELS: { [k in VoiceCmd]: string } = {
   next: "Next",
   back: "Back",
   thicker: "Thicker",
-  fade: "Fade",
   start: "Start",
   continue: "Continue",
 };
@@ -46,12 +44,12 @@ const SILENCE_UNTIL_TERMINATION_MS = 1000;
 // Ordered: the "show again" family is checked before the others ("show me" kept as an alias).
 const PATTERNS: { cmd: VoiceCmd; words: string[] }[] = [
   { cmd: "showMe", words: ["show again", "show me", "again", "show", "replay"] },
-  { cmd: "next", words: ["next"] },
-  { cmd: "back", words: ["go back", "back", "previous"] },
-  { cmd: "thicker", words: ["thicker", "wider", "thick"] },
-  { cmd: "fade", words: ["fade", "fainter", "lighter"] },
+  // Common ASR mishearings of the short keywords are accepted too ("necks", "nest", "ticker", ...).
+  { cmd: "next", words: ["next", "necks", "nest", "nexts"] },
+  { cmd: "back", words: ["go back", "back", "previous", "bak"] },
+  { cmd: "thicker", words: ["thicker", "wider", "thick", "thicken", "ticker"] },
   // Onboarding only (gated by handlers.accepts): "restart" never matches " start " thanks to the padding.
-  { cmd: "start", words: ["start", "begin", "let's go", "lets go"] },
+  { cmd: "start", words: ["start", "begin", "lets go"] },
   { cmd: "continue", words: ["continue", "ready", "okay", "ok"] },
 ];
 
@@ -93,13 +91,33 @@ export class SteadyTraceVoice {
     return this.listening;
   }
 
-  /** Stop and start a fresh transcription session (the mic button). Never throws. */
+  /**
+   * Stop and start a fresh transcription session (the mic button). Never throws.
+   * stopTranscribing() is asynchronous: the new session only starts once the old one has really
+   * stopped, so the two never overlap. Returns true when listening is (or is about to be) running;
+   * a later failure is reported through handlers.unavailable.
+   */
   restart(): boolean {
-    this.stop();
     this.loggedError = false;
-    this._available = false;
+    const stopping = this.stop();
     print("[SteadyTrace] voice: restarting listening session");
-    return this.start();
+    if (!stopping) {
+      return this.start();
+    }
+    this._available = true; // optimistic until the new session starts or reports an error
+    stopping.then(
+      () => this.startFresh(),
+      () => this.startFresh()
+    );
+    return true;
+  }
+
+  private startFresh(): void {
+    try {
+      this.start();
+    } catch (err) {
+      this.markUnavailable("" + err);
+    }
   }
 
   // Obtain the module and begin a continuous transcription session.
@@ -138,19 +156,22 @@ export class SteadyTraceVoice {
     return this._available;
   }
 
-  stop(): void {
+  /** Stop listening. Returns the stop promise while ASR shuts down, or null when nothing was running. */
+  stop(): Promise<void> | null {
+    const wasListening = this.listening;
     this.listening = false;
-    if (!this.asr) {
-      return;
+    if (!this.asr || !wasListening) {
+      return null;
     }
     try {
       const p = this.asr.stopTranscribing();
-      if (p && typeof (p as Promise<void>).catch === "function") {
-        (p as Promise<void>).catch(() => {});
+      if (p && typeof (p as Promise<void>).then === "function") {
+        return (p as Promise<void>).catch(() => {});
       }
     } catch (err) {
       // ignore — stopping must never throw
     }
+    return null;
   }
 
   // Public so tests can inject transcripts. Returns true when a command fired.
@@ -180,6 +201,7 @@ export class SteadyTraceVoice {
     }
     const norm = ("" + text)
       .toLowerCase()
+      .replace(/['’]/g, "") // "let's" / "let’s" -> "lets" (apostrophes join, other punctuation splits)
       .replace(/[^a-z0-9\s]/g, " ")
       .replace(/\s+/g, " ")
       .trim();

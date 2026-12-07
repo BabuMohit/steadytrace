@@ -34,7 +34,7 @@
     patientCode: false
     remoteMediaModule: false
     requestTimeoutSec: false
-    sessionsTable: false
+    sessionLogsTable: false
     supabaseAnonKey: false
     supabaseUrl: false
   ScriptTypesHidden:
@@ -46,11 +46,11 @@
   Attachments:
     []
   DefaultScriptInputs:
-    - patientCode: ""
-      supabaseUrl: ""
-      supabaseAnonKey: ""
+    - patientCode: rajesh-01
+      supabaseUrl: "https://fdrsdxixltlynkfqiarh.supabase.co"
+      supabaseAnonKey: sb_publishable_xYJ--3M3_QniVQBOHSEXCA_F-F0yj5n
       assignmentsTable: assignments
-      sessionsTable: sessions
+      sessionLogsTable: session_logs
       requestTimeoutSec: !<float> 6.000000
       internetModule: !<reference.InternetModule> 00000000-0000-0000-0000-000000000000
       remoteMediaModule: !<reference.RemoteMediaModule> 00000000-0000-0000-0000-000000000000
@@ -62,7 +62,7 @@
     - // @input string supabaseUrl
     - // @input string supabaseAnonKey
     - '// @input string assignmentsTable = "assignments"'
-    - '// @input string sessionsTable = "sessions"'
+    - '// @input string sessionLogsTable = "session_logs"'
     - // @input float requestTimeoutSec = 6
     - // @input Asset.InternetModule internetModule
     - // @input Asset.RemoteMediaModule remoteMediaModule

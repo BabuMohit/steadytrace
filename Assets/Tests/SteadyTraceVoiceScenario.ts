@@ -1,5 +1,5 @@
 /**
- * Voice commands (brief: "Next · Back · Show me · Thicker · Fade" trigger the same actions as the buttons)
+ * Voice commands (brief: "Next · Back · Show me · Thicker" trigger the same actions as the buttons)
  * plus the cyan "Heard: X" confirmation flash in the voice-hint pill (1.5 s).
  *
  * Input path: main.simulateVoice(text) feeds a FINAL transcript through SteadyTraceVoice.handleTranscript —
@@ -10,8 +10,7 @@ import {Scenario} from "Leaf.lspkg/Scenarios/scenario/Scenario"
 import {expect} from "Leaf.lspkg/Utils/common/Expect"
 import {findSceneObjectByName, sleep} from "Leaf.lspkg/Utils/common/Utils"
 import {Button} from "UIKit.lspkg/Scripts/Components/Button/Button"
-import {Slider} from "UIKit.lspkg/Scripts/Components/Slider/Slider"
-import {SteadyTraceLeafInteractor, getMain, textOf, tlog, waitForReadyAndResting} from "./SteadyTraceLeafHelpers"
+import {SteadyTraceLeafInteractor, getMain, textOf, tlog, waitFor, waitForReadyAndResting} from "./SteadyTraceLeafHelpers"
 import {SteadyTraceMain} from "../Scripts/SteadyTraceMain"
 
 // ---- Read the REAL on-screen controls (not Main's state) so we prove voice and buttons stay in sync.
@@ -31,13 +30,6 @@ function selectedWidthPill(): string {
   return on.length === 0 ? "none" : on.length > 1 ? "many" : on[0][1]
 }
 
-/** Opacity the slider knob is showing (slider 0..1 maps to 20%..100%). */
-function sliderOpacity(): number {
-  const o = findSceneObjectByName("OpacitySlider")
-  const s = o ? (o.getComponent(Slider.getTypeName()) as Slider) : null
-  return s ? 0.2 + s.currentValue * 0.8 : -1
-}
-
 function backButtonEnabled(): boolean {
   const b = buttonOf("BackButton")
   return b !== null && !b.inactive
@@ -45,7 +37,7 @@ function backButtonEnabled(): boolean {
 
 function logControls(tag: string): void {
   tlog("controls after " + tag + ": counter='" + textOf("RepCounterText") + "' back=" + (backButtonEnabled() ? "enabled" : "disabled")
-    + " widthPill=" + selectedWidthPill() + " slider=" + sliderOpacity().toFixed(2) + " label='" + textOf("OpacityLabel") + "'")
+    + " widthPill=" + selectedWidthPill())
 }
 
 /** Past the 0.8 s voice cooldown, still inside the 1.5 s flash. */
@@ -144,18 +136,15 @@ export class SteadyTraceVoiceScenario extends Scenario {
     expect(main.lineWidthCm > cm0).toBe(true) // the cyan line actually got wider
     await sleep(BETWEEN_COMMANDS_MS)
 
-    // ---- "Fade" -> opacity one step lower (-25%).
-    const op0 = main.guideOpacity
-    expect(main.simulateVoice("fade")).toBe(true)
-    expect(main.lastVoiceCommand).toBe("Fade")
-    tlog("fade: opacity " + op0 + " -> " + main.guideOpacity)
-    expect(Math.abs(main.guideOpacity - Math.max(0.2, op0 - 0.25)) < 0.01).toBe(true)
-    expectFlash(main, "Fade")
-    logControls("'fade'")
-    const pct = Math.round(main.guideOpacity * 100)
-    expect(textOf("OpacityLabel")).toBe(pct + "%") // slider label shows the new value
-    expect(Math.abs(sliderOpacity() - main.guideOpacity) < 0.02).toBe(true) // slider knob moved to match
-    expect(Math.abs(main.renderedOpacity - main.guideOpacity) < 0.02).toBe(true) // guide really faded
+    // ---- "Fade" is no longer a command: the guide always stays at full opacity.
+    await sleep(800)
+    for (const word of ["fade", "fainter", "lighter"]) {
+      expect(main.simulateVoice(word)).toBe(false)
+      expect(textOf("VoiceHintText")).toBe('Not a command: "' + word + '"')
+    }
+    expect(main.lastVoiceCommand).toBe("Thicker")
+    expect(main.guideOpacity).toBe(1)
+    expect(Math.abs(main.renderedOpacity - 1) < 0.001).toBe(true)
 
     // ---- Unrelated speech does nothing and shows no confirmation.
     await sleep(1800)
@@ -163,7 +152,7 @@ export class SteadyTraceVoiceScenario extends Scenario {
     const partBefore = main.currentPartIndex
     expect(main.simulateVoice("hello there")).toBe(false)
     expect(main.currentPartIndex).toBe(partBefore)
-    expect(main.lastVoiceCommand).toBe("Fade")
+    expect(main.lastVoiceCommand).toBe("Thicker")
     expect(main.tableControlsUI.getHeardText()).toBe("")
 
     // ---- Unmatched phrase is shown (so the user knows they were heard), but is not a "Heard:" command.
@@ -188,9 +177,15 @@ export class SteadyTraceVoiceScenario extends Scenario {
     const micShown = textOf("VoiceHintText")
     tlog("after mic tap: voiceAvailable=" + main.voiceAvailable + " shown='" + micShown + "'")
     expect(micShown.indexOf(main.voiceAvailable ? "Listening" : "Voice unavailable")).toBe(0)
+    // The restart waits for the old ASR session to stop, then really starts a new one.
+    if (main.voiceAvailable) {
+      expect(await waitFor(() => main.voiceListening, 3000)).toBe(true)
+      tlog("after mic restart: listening=" + main.voiceListening + " available=" + main.voiceAvailable)
+      expect(main.voiceAvailable).toBe(true)
+    }
     // ...and opens the Voice commands panel in the middle of the view, listing every keyword.
     expect(main.tableControlsUI.isVoicePanelOpen()).toBe(true)
-    expect(main.tableControlsUI.getVoiceCommandList().join(",")).toBe("Next,Back,Show again,Thicker,Fade")
+    expect(main.tableControlsUI.getVoiceCommandList().join(",")).toBe("Next,Back,Show again,Thicker")
     tlog("panel status='" + main.tableControlsUI.getVoicePanelStatus() + "'")
     expect(main.tableControlsUI.getVoicePanelStatus().length > 0).toBe(true)
     await sleep(1000)
@@ -204,6 +199,28 @@ export class SteadyTraceVoiceScenario extends Scenario {
     expect(main.currentPartIndex).toBe(1)
     expect(main.simulateVoice("next")).toBe(false)
     expect(main.currentPartIndex).toBe(1)
+
+    // ---- Real ASR output: capitals, punctuation and common mishearings still map to the right action.
+    await sleep(BETWEEN_COMMANDS_MS)
+    expect(main.simulateVoice("Back.")).toBe(true)
+    expect(main.lastVoiceCommand).toBe("Back")
+    expect(main.currentPartIndex).toBe(0)
+    await sleep(BETWEEN_COMMANDS_MS)
+    expect(main.simulateVoice("Necks!")).toBe(true) // "next" misheard
+    expect(main.lastVoiceCommand).toBe("Next")
+    expect(main.currentPartIndex).toBe(1)
+    await sleep(BETWEEN_COMMANDS_MS)
+    main.setWidth("medium")
+    expect(main.simulateVoice("TICKER")).toBe(true) // "thicker" misheard
+    expect(main.lastVoiceCommand).toBe("Thicker")
+    expect(main.lineWidth).toBe("wide")
+    expect(selectedWidthPill()).toBe("wide")
+    await sleep(BETWEEN_COMMANDS_MS)
+
+    // ---- Apostrophes join words ("Let’s go" -> "lets go"); it is an onboarding command, so ignored here.
+    expect(main.simulateVoice("Let’s go")).toBe(false)
+    expect(main.lastVoiceHeard).toBe("lets go")
+    expect(main.lastVoiceCommand).toBe("Thicker")
     tlog("voice scenario: all commands mapped to their button actions")
   }
 }

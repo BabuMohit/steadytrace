@@ -31,7 +31,6 @@
   ScriptInputsHidden:
     guideRoot: false
     lineWeightIcon: false
-    opacityIcon: false
     switcherRoot: false
     syncIcon: false
     syncRoot: false
@@ -47,7 +46,6 @@
     - switcherRoot: !<reference.SceneObject> 00000000-0000-0000-0000-000000000000
       guideRoot: !<reference.SceneObject> 00000000-0000-0000-0000-000000000000
       syncRoot: !<reference.SceneObject> 00000000-0000-0000-0000-000000000000
-      opacityIcon: !<reference.Texture> 00000000-0000-0000-0000-000000000000
       lineWeightIcon: !<reference.Texture> 00000000-0000-0000-0000-000000000000
       syncIcon: !<reference.Texture> 00000000-0000-0000-0000-000000000000
   ScriptTypes:
@@ -57,6 +55,5 @@
     - // @input SceneObject switcherRoot
     - // @input SceneObject guideRoot
     - // @input SceneObject syncRoot
-    - // @input Asset.Texture opacityIcon
     - // @input Asset.Texture lineWeightIcon
     - // @input Asset.Texture syncIcon

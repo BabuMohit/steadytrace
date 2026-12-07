@@ -1,22 +1,22 @@
 // SteadyTraceControlsStripUI — passive view for the three controls-strip panels that lie tilted on the
 // table beyond the paper's far edge:
 //   ControlsStrip_Switcher : assignment buttons "1".."4" (exclusive, UIKit ToggleGroup)
-//   ControlsStrip_Guide    : opacity Slider + percent label | Wide / Medium / Fine width toggles (ToggleGroup)
+//   ControlsStrip_Guide    : line-weight icon + large Wide / Medium / Fine width toggles (ToggleGroup).
+//                            The guide is always drawn at full opacity, so there is no opacity slider.
 //   ControlsStrip_Sync     : Sync button + hidden status note below it (local -Y, user-near side)
 //
 // The module holds no domain state: it renders what Main pushes and reports user intent through events.
-// Programmatic setters (setSelectedAssignment / setOpacity / setWidth) never echo an event.
+// Programmatic setters (setSelectedAssignment / setWidth) never echo an event.
 // Re-tapping the already-selected toggle keeps it on and emits NOTHING (ToggleGroup re-asserts it
 // with a non-explicit write, which does not fire onToggleSelected).
 
 import Event, {PublicApi} from "InteractionKit.lspkg/Utils/Event"
 import {CanvasController} from "UIKit.lspkg/Scripts/Utility/CanvasController"
-import {Slider} from "UIKit.lspkg/Scripts/Components/Slider/Slider"
 import {ToggleGroup} from "UIKit.lspkg/Scripts/Components/Toggle/ToggleGroup"
 import {ToggleSelectedArgs} from "UIKit.lspkg/Scripts/Components/Toggle/BaseToggleGroup"
 import {IconLayout, TextAlignment} from "UIKit.lspkg/Scripts/Components/Content/ElementContent"
 import {GuideWidth} from "./SteadyTraceTypes"
-import {UI_CARD, UI_TEXT, styleTabletopButton, styleTabletopSlider} from "./SteadyTraceUIStyle"
+import {UI_CARD, UI_TEXT, styleTabletopButton} from "./SteadyTraceUIStyle"
 import {
   obj,
   flexRow,
@@ -41,8 +41,8 @@ import {
  * is read from ~55 cm, but at that size labels were too small to read on the see-through display, so
  * they are sized as if read from much further away, and bold (styleTabletopButton).
  */
-const LABEL_DIST_CM = 115
-const NUMBER_DIST_CM = 140
+const LABEL_DIST_CM = 130 // +13%
+const NUMBER_DIST_CM = 158 // +13%: 1-3 switcher, Wide / Medium / Fine
 const CAPTION_DIST_CM = 110
 const CARD_BG = UI_CARD // #1E222A tray
 const TEXT_PRIMARY = UI_TEXT // #F5F7FA
@@ -61,12 +61,12 @@ const ASSIGNMENT_BTN = 2.6
 const WIDTHS: GuideWidth[] = ["wide", "medium", "fine"]
 const WIDTH_LABELS = ["Wide", "Medium", "Fine"]
 const WIDTH_NAMES = ["WidthWide", "WidthMedium", "WidthFine"]
-// Width budgets at the "Button" role scaled to 55 cm (half the 110 cm budget: 4 chars ~2.75, 6 chars ~3.75).
-const WIDTH_BTN_W = [2.75, 3.75, 2.75]
-const WIDTH_BTN_H = 2.4
-
-const OPACITY_MIN = 0.2
-const OPACITY_MAX = 1.0
+// The width toggles own the whole Guide card: padX 0.4 + icon 1.4 + 3 gaps of 0.3 + 3 buttons = 22 cm.
+const GUIDE_PAD_X = 0.4
+const GUIDE_GAP = 0.3
+const WIDTH_ICON = 1.4
+const WIDTH_BTN_W = (GUIDE_SIZE.x - 2 * GUIDE_PAD_X - WIDTH_ICON - WIDTHS.length * GUIDE_GAP) / WIDTHS.length // 6.3 cm
+const WIDTH_BTN_H = 3.0
 const DEFAULT_NOTE = "Offline – using today's saved series"
 
 @component
@@ -85,10 +85,6 @@ export class SteadyTraceControlsStripUI extends BaseScriptComponent {
 
   @input
   @allowUndefined
-  opacityIcon: Texture
-
-  @input
-  @allowUndefined
   lineWeightIcon: Texture
 
   @input
@@ -99,9 +95,6 @@ export class SteadyTraceControlsStripUI extends BaseScriptComponent {
   private onSelectAssignmentEvent = new Event<number>()
   public readonly onSelectAssignment: PublicApi<number> = this.onSelectAssignmentEvent.publicApi()
 
-  private onOpacityChangedEvent = new Event<number>()
-  public readonly onOpacityChanged: PublicApi<number> = this.onOpacityChangedEvent.publicApi()
-
   private onWidthSelectedEvent = new Event<GuideWidth>()
   public readonly onWidthSelected: PublicApi<GuideWidth> = this.onWidthSelectedEvent.publicApi()
 
@@ -111,7 +104,6 @@ export class SteadyTraceControlsStripUI extends BaseScriptComponent {
   // ─── Pushed view state (cached so setters work before/after build/init) ────
   private assignmentLabels: string[] = ["1", "2", "3", "4"]
   private selectedAssignment = 0
-  private opacity = 1.0
   private width: GuideWidth = "wide"
   private widthEnabled = true
   private syncStatusText = DEFAULT_NOTE
@@ -124,9 +116,6 @@ export class SteadyTraceControlsStripUI extends BaseScriptComponent {
   private assignmentGroup: ToggleGroup | null = null
   private widthButtons: Button[] = []
   private widthGroup: ToggleGroup | null = null
-  private slider: Slider | null = null
-  private opacityLabel: Text | null = null
-  private suppressSliderEvent = false
   private syncButton: Button | null = null
   private syncContent: ElementContent | null = null
   private syncNote: Text | null = null
@@ -146,7 +135,6 @@ export class SteadyTraceControlsStripUI extends BaseScriptComponent {
 
     this.applyAssignmentLabels()
     this.applySelectedAssignment()
-    this.applyOpacity()
     this.applyWidth()
     this.applyWidthEnabled()
     this.applySyncStatus()
@@ -164,11 +152,6 @@ export class SteadyTraceControlsStripUI extends BaseScriptComponent {
   public setSelectedAssignment(index: number): void {
     this.selectedAssignment = Math.max(0, Math.min(ASSIGNMENT_COUNT - 1, Math.floor(index)))
     this.applySelectedAssignment()
-  }
-
-  public setOpacity(value: number): void {
-    this.opacity = clampOpacity(value)
-    this.applyOpacity()
   }
 
   public setWidth(width: GuideWidth): void {
@@ -196,10 +179,6 @@ export class SteadyTraceControlsStripUI extends BaseScriptComponent {
   // Added getters (LEAF-friendly).
   public getSelectedAssignment(): number {
     return this.selectedAssignment
-  }
-
-  public getOpacity(): number {
-    return this.opacity
   }
 
   public getWidth(): GuideWidth {
@@ -250,71 +229,36 @@ export class SteadyTraceControlsStripUI extends BaseScriptComponent {
     })
   }
 
-  // ─── Build: Guide (opacity + width) ─────────────────────────────────────────
+  // ─── Build: Guide (width only) ─────────────────────────────────────────────
 
   private buildGuide(root: SceneObject): void {
     this.ensureCanvas(root, GUIDE_SIZE)
     const host = obj(root, "GuideContent")
     makeCardRect(host, GUIDE_SIZE.x, GUIDE_SIZE.y, {color: CARD_BG})
     const lift = obj(host, "GuideLift", new vec3(0, 0, CARD_CONTENT_Z))
-    const outer = flexRow(lift, GUIDE_SIZE.x, GUIDE_SIZE.y, {
-      padX: 0.4,
-      justify: FlexJustify.SpaceBetween,
+    const right = flexRow(lift, GUIDE_SIZE.x, GUIDE_SIZE.y, {
+      gap: GUIDE_GAP,
+      padX: GUIDE_PAD_X,
+      justify: FlexJustify.Center,
       align: FlexAlign.Center
     })
-
-    // Left group: opacity icon + slider + percent label (1.2 + 6.4 + 1.8 + 2*0.3 = 10.0 cm).
-    const left = flexRow(outer, 10.0, 3.0, {gap: 0.3, justify: FlexJustify.Start, align: FlexAlign.Center})
-    if (this.opacityIcon) {
-      this.addIconCell(left, "OpacityIcon", this.opacityIcon, 1.2, 1.0)
-    } else {
-      flexChild(left, {w: 1.2, h: 1.2}, () => {})
-    }
-
-    const sliderObj = obj(left, "OpacitySlider")
-    const slider = sliderObj.createComponent(Slider.getTypeName()) as Slider
-    slider.size = new vec3(6.4, 1.2, 1)
-    styleTabletopSlider(slider)
-    const sliderItem = sliderObj.createComponent(FlexItem.getTypeName()) as FlexItem
-    sliderItem.overrideWidth = 6.4
-    sliderItem.overrideHeight = 1.2
-    sliderItem.flexShrink = 0
-    const leftFlex = left.getComponent(FlexLayout.getTypeName()) as FlexLayout | null
-    if (leftFlex) leftFlex.addItems([sliderItem])
-    slider.onValueChange.add((v: number) => {
-      if (this.suppressSliderEvent) return
-      this.opacity = clampOpacity(OPACITY_MIN + v * (OPACITY_MAX - OPACITY_MIN))
-      this.updateOpacityLabel()
-      this.onOpacityChangedEvent.invoke(this.opacity)
-    })
-    slider.onInitialized.add(() => this.applyOpacity())
-    this.slider = slider
-
-    const label = dynamicText(left, "100%", "Caption", 1.8, 1.4, TEXT_PRIMARY)
-    applyTextRole(label, "Caption", CAPTION_DIST_CM)
-    ;(label as Text & {weight?: number}).weight = 700
-    label.getSceneObject().name = "OpacityLabel"
-    this.opacityLabel = label
-
-    // Right group: line-weight icon + Wide / Medium / Fine (1.0 + 2.75 + 3.75 + 2.75 + 3*0.2 = 10.85 cm).
-    const right = flexRow(outer, 10.85, 3.0, {gap: 0.2, justify: FlexJustify.End, align: FlexAlign.Center})
     if (this.lineWeightIcon) {
-      this.addIconCell(right, "LineWeightIcon", this.lineWeightIcon, 1.0, 0.9)
+      this.addIconCell(right, "LineWeightIcon", this.lineWeightIcon, WIDTH_ICON, 1.3)
     } else {
-      flexChild(right, {w: 1.0, h: 1.0}, () => {})
+      flexChild(right, {w: WIDTH_ICON, h: WIDTH_ICON}, () => {})
     }
 
     const group = right.createComponent(ToggleGroup.getTypeName()) as ToggleGroup
     group.allowAllTogglesOff = false
     this.widthGroup = group
     for (let i = 0; i < WIDTHS.length; i++) {
-      const built = addButton(right, WIDTH_LABELS[i], WIDTH_BTN_W[i], WIDTH_BTN_H, () => {}, {
+      const built = addButton(right, WIDTH_LABELS[i], WIDTH_BTN_W, WIDTH_BTN_H, () => {}, {
         variant: {shape: "Rectangle", style: "Ghost"},
-        padX: 0.15
+        padX: 0.3
       })
       built.button.getSceneObject().name = WIDTH_NAMES[i]
       styleTabletopButton(built.button, built.content)
-      built.content.textSize = roleSize("Button", LABEL_DIST_CM)
+      built.content.textSize = roleSize("Button", NUMBER_DIST_CM)
       built.button.setIsToggleable(true)
       built.button.isOn = WIDTHS[i] === this.width
       this.widthButtons.push(built.button)
@@ -394,27 +338,6 @@ export class SteadyTraceControlsStripUI extends BaseScriptComponent {
     if (this.assignmentGroup) this.assignmentGroup.firstOnToggle = index
   }
 
-  private applyOpacity(): void {
-    this.updateOpacityLabel()
-    const slider = this.slider
-    if (!slider) return
-    const v = Math.max(0, Math.min(1, (this.opacity - OPACITY_MIN) / (OPACITY_MAX - OPACITY_MIN)))
-    this.suppressSliderEvent = true
-    try {
-      if (slider.initialized) {
-        slider.resetToValue(v) // repositions knob, fires no onValueChange
-      } else {
-        slider.updateCurrentValue(v) // pre-init: stores value, no event
-      }
-    } finally {
-      this.suppressSliderEvent = false
-    }
-  }
-
-  private updateOpacityLabel(): void {
-    if (this.opacityLabel) this.opacityLabel.text = Math.round(this.opacity * 100) + "%"
-  }
-
   private applyWidth(): void {
     const index = WIDTHS.indexOf(this.width)
     for (let i = 0; i < this.widthButtons.length; i++) {
@@ -468,7 +391,6 @@ export class SteadyTraceControlsStripUI extends BaseScriptComponent {
   }
 
   private resolveIcons(): void {
-    if (!this.opacityIcon) this.opacityIcon = tryLoadTexture("../Icons/opacity_wght500.png")
     if (!this.lineWeightIcon) this.lineWeightIcon = tryLoadTexture("../Icons/line_weight.png")
     if (!this.syncIcon) this.syncIcon = tryLoadTexture("../Icons/sync.png")
   }
@@ -483,11 +405,6 @@ export class SteadyTraceControlsStripUI extends BaseScriptComponent {
     print("[SteadyTraceControlsStripUI] root " + name + " not found")
     return null
   }
-}
-
-function clampOpacity(value: number): number {
-  if (typeof value !== "number" || isNaN(value)) return OPACITY_MAX
-  return Math.max(OPACITY_MIN, Math.min(OPACITY_MAX, value))
 }
 
 function findByName(so: SceneObject, name: string): SceneObject | null {
