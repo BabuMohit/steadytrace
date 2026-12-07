@@ -19,6 +19,7 @@ import {CanvasController} from "UIKit.lspkg/Scripts/Utility/CanvasController"
 import {ToggleGroup} from "UIKit.lspkg/Scripts/Components/Toggle/ToggleGroup"
 import {ToggleSelectedArgs} from "UIKit.lspkg/Scripts/Components/Toggle/BaseToggleGroup"
 import {IconLayout} from "UIKit.lspkg/Scripts/Components/Content/ElementContent"
+import {RoundedRectangle} from "UIKit.lspkg/Scripts/Visuals/RoundedRectangle/RoundedRectangle"
 import {MOODS, Mood, SessionSummaryData} from "./SteadyTraceTypes"
 import {styleTabletopButton} from "./SteadyTraceUIStyle"
 import {
@@ -65,6 +66,8 @@ const MOOD_TEXT_DIST_CM = 70
 const MOOD_LABELS: {[k in Mood]: string} = {energized: "Energized", steady: "Steady", tired: "Tired"}
 const MOOD_NAMES: {[k in Mood]: string} = {energized: "MoodEnergized", steady: "MoodSteady", tired: "MoodTired"}
 export const MOOD_PROMPT = "How are you feeling?"
+/** Shown once a mood is picked, whatever happens to the log afterwards. */
+export const MOOD_THANKS = "Thanks for your feedback!"
 
 // Lift of the content layer over the RoundedRectangle card (single absolute +Z).
 const CONTENT_OVER_CARD_Z = 0.1
@@ -121,6 +124,11 @@ export class SteadyTraceSummaryUI extends BaseScriptComponent {
   private moodStatus = MOOD_PROMPT
 
   private visible: boolean = false
+  /** Running fade-out: every faded colour with its original, restored when the card is hidden. */
+  private fade: {
+    ev: SceneEvent
+    restore: (() => void)[]
+  } | null = null
   private lines: string[] = SteadyTraceSummaryUI.formatLines({
     totalSeconds: 0,
     partsCompleted: 0,
@@ -141,6 +149,7 @@ export class SteadyTraceSummaryUI extends BaseScriptComponent {
   // ─── Public API ──────────────────────────────────────────────────────────
 
   public showSummary(data: SessionSummaryData): void {
+    this.stopFade()
     this.lines = SteadyTraceSummaryUI.formatLines(data)
     this.applyLines()
     this.mood = null
@@ -151,16 +160,103 @@ export class SteadyTraceSummaryUI extends BaseScriptComponent {
     this.applyMood()
   }
 
-  /** Line under the stats: the prompt, then e.g. "Thanks — saved" once a mood is sent. */
+  /** Line under the stats: the prompt, then the thank-you once a mood is picked. */
   public setMoodStatus(text: string): void {
     this.moodStatus = text
     this.applyMood()
   }
 
   public hideSummary(): void {
+    this.stopFade()
     this.visible = false
     this.applyVisibility()
     this.applyMood()
+  }
+
+  /**
+   * Fade the whole card (backing, text, buttons, icons) to transparent over `seconds`, then call `onDone`
+   * (Main hides it there). The buttons stop taking taps as soon as the fade starts. Colours are put back
+   * when the card is hidden, so the next showSummary is fully opaque again.
+   */
+  public fadeOut(seconds: number, onDone: () => void): void {
+    if (!this.visible || this.fade || !this.contentHost || isNull(this.contentHost)) {
+      onDone()
+      return
+    }
+    const host = this.contentHost
+    const setters: ((k: number) => void)[] = []
+    const restore: (() => void)[] = []
+    const scaled = (c: vec4, k: number) => new vec4(c.x, c.y, c.z, c.w * k)
+    SteadyTraceSummaryUI.walk(host, (o: SceneObject) => {
+      for (const c of o.getComponents("Component.ColliderComponent") as ColliderComponent[]) {
+        if (!c.enabled) continue
+        c.enabled = false
+        restore.push(() => { if (!isNull(c)) c.enabled = true })
+      }
+      for (const t of o.getComponents("Component.Text") as Text[]) {
+        const base = t.textFill.color
+        setters.push((k) => { if (!isNull(t)) t.textFill.color = scaled(base, k) })
+        restore.push(() => { if (!isNull(t)) t.textFill.color = base })
+      }
+      for (const img of o.getComponents("Component.Image") as Image[]) {
+        if (!img.mainMaterial) continue
+        const original = img.mainMaterial
+        const mat = original.clone() // never fade a material other UI shares
+        img.mainMaterial = mat
+        const base = mat.mainPass.baseColor
+        setters.push((k) => { mat.mainPass.baseColor = scaled(base, k) })
+        restore.push(() => { if (!isNull(img)) img.mainMaterial = original })
+      }
+      const rrs = o.getComponents(RoundedRectangle.getTypeName()) as RoundedRectangle[]
+      for (const rr of rrs) {
+        const bg = rr.backgroundColor
+        const border = rr.border ? rr.borderColor : null
+        setters.push((k) => {
+          if (isNull(rr)) return
+          rr.backgroundColor = scaled(bg, k)
+          if (border) rr.borderColor = scaled(border, k)
+        })
+        restore.push(() => {
+          if (isNull(rr)) return
+          rr.backgroundColor = bg
+          if (border) rr.borderColor = border
+        })
+      }
+    })
+    const start = getTime()
+    const dur = Math.max(0.05, seconds)
+    const ev = this.createEvent("UpdateEvent")
+    this.fade = {ev: ev, restore: restore}
+    ev.bind(() => {
+      const t = Math.min(1, (getTime() - start) / dur)
+      const k = 1 - t * t * (3 - 2 * t) // smoothstep ease-out to 0
+      for (const f of setters) f(k)
+      if (t >= 1) {
+        try { this.removeEvent(ev) } catch (e) { /* ignore */ }
+        onDone()
+      }
+    })
+  }
+
+  /** LEAF getter: true while the card is fading out. */
+  public isFading(): boolean {
+    return this.fade !== null
+  }
+
+  private stopFade(): void {
+    const f = this.fade
+    if (!f) return
+    this.fade = null
+    try { this.removeEvent(f.ev) } catch (e) { /* already removed */ }
+    for (const r of f.restore) {
+      try { r() } catch (e) { /* object gone */ }
+    }
+  }
+
+  private static walk(node: SceneObject, fn: (o: SceneObject) => void): void {
+    fn(node)
+    const n = node.getChildrenCount()
+    for (let i = 0; i < n; i++) SteadyTraceSummaryUI.walk(node.getChild(i), fn)
   }
 
   /** LEAF getter: whether the summary card content is shown. */
@@ -295,7 +391,7 @@ export class SteadyTraceSummaryUI extends BaseScriptComponent {
     }
     this.mood = m
     this.moodLocked = true
-    this.moodStatus = "Thanks — " + MOOD_LABELS[m].toLowerCase() + " it is"
+    this.moodStatus = MOOD_THANKS
     this.applyMood()
     this.onMoodSelectedEvent.invoke(m)
   }

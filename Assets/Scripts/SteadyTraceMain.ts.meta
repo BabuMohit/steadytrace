@@ -37,6 +37,7 @@
     onboardingEnabled: false
     onboardingUI: false
     paperPlacer: false
+    snapshot: false
     soundEnabled: false
     startAssignmentIndex: false
     statusUI: false
@@ -58,8 +59,9 @@
       statusUI: !<MappingBased.AssignableType_4> 00000000-0000-0000-0000-000000000000
       summaryUI: !<MappingBased.AssignableType_5> 00000000-0000-0000-0000-000000000000
       cloudSync: !<MappingBased.AssignableType_6> 00000000-0000-0000-0000-000000000000
-      onboardingUI: !<MappingBased.AssignableType_7> 00000000-0000-0000-0000-000000000000
-      paperPlacer: !<MappingBased.AssignableType_8> 00000000-0000-0000-0000-000000000000
+      snapshot: !<MappingBased.AssignableType_7> 00000000-0000-0000-0000-000000000000
+      onboardingUI: !<MappingBased.AssignableType_8> 00000000-0000-0000-0000-000000000000
+      paperPlacer: !<MappingBased.AssignableType_9> 00000000-0000-0000-0000-000000000000
       onboardingEnabled: true
       bannerSeconds: !<float> 2.000000
       voiceEnabled: true
@@ -76,8 +78,9 @@
     - // @input AssignableType_4 statusUI
     - // @input AssignableType_5 summaryUI
     - // @input AssignableType_6 cloudSync
-    - "// @input AssignableType_7 onboardingUI {\"hint\":\"Welcome + 'find your paper' card\"}"
-    - '// @input AssignableType_8 paperPlacer {"hint":"Gaze/World Query paper placement"}'
+    - '// @input AssignableType_7 snapshot {"hint":"Takes a picture of the drawing when an assignment is finished (session_logs.snapshot_url)"}'
+    - "// @input AssignableType_8 onboardingUI {\"hint\":\"Welcome + 'find your paper' card\"}"
+    - '// @input AssignableType_9 paperPlacer {"hint":"Gaze/World Query paper placement"}'
     - '// @input bool onboardingEnabled = true {"hint":"Start with the welcome card and paper placement (off = open straight on the authored sheet)"}'
     - '// @input float bannerSeconds = 2 {"hint":"Seconds each transition banner stays up", "widget":"slider", "min":0.5, "max":5, "step":0.1}'
     - // @input bool voiceEnabled = true

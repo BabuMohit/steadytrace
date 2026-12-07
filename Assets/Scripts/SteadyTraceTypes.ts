@@ -106,6 +106,8 @@ export interface SessionLogRow {
     replays_used: number;
     duration_seconds: number;
     mood: Mood | null;
+    /** JPEG of the drawing at completion as a data URL ("data:image/jpeg;base64,..."), or null. */
+    snapshot_url: string | null;
 }
 
 /** Result of SteadyTraceSession.next(). */

@@ -571,6 +571,7 @@
     - !<own> e02d5d42-8e27-4d1c-9297-d94ea992603b
     - !<own> d576a2ea-c665-4a0f-957d-3ca6606063c5
     - !<own> 64b004e7-7a61-4d94-b3d7-e8077d44af1e
+    - !<own> dab410bb-24f4-4c06-9740-993fd30ff105
   Components:
     - !<own> f0c3fab2-25f5-47ae-b981-58081a31f052
 - !<RenderMeshVisual/1f969daa-5809-4500-b314-98d91ccba131>
@@ -2451,6 +2452,32 @@
     - !<own> 44097eaf-01da-45fb-8973-3bd8172618de
   Components:
     []
+- !<ScriptComponent/b90dce90-1a59-4b86-b933-5dc57dfdbaff>
+  PrefabRemaps:
+    []
+  Name: SteadyTraceSnapshot
+  Enabled: true
+  ScriptAsset: !<reference> 0c02233d-1b4e-4358-84c4-e129f1d2b4cb
+  ScriptInputsDefault:
+    cameraModule: true
+    previewWidthPx: true
+    deviceImageSmallerDimension: true
+    maxDataUrlChars: true
+    enabledCapture: true
+  ScriptTypesDefault:
+    {}
+  ScriptInputs:
+    "":
+      paperFrame: !<reference.SceneObject> f4096fe3-a89e-42f8-9b8e-e2ee2cbc4bb9
+      cameraModule: !<reference.CameraModule> 00000000-0000-0000-0000-000000000000
+      timeoutSec: !<float> 8.000000
+      previewWidthPx: !<float> 320.000000
+      deviceImageSmallerDimension: !<float> 480.000000
+      maxDataUrlChars: !<float> 70000.000000
+      enabledCapture: true
+  ScriptTypes:
+    "":
+      {}
 - !<SceneObject/b93dfa60-41bd-4999-ac0f-4b2f1df2bdaf>
   PrefabRemaps:
     []
@@ -2902,6 +2929,21 @@
     - !<own> f74a6bbb-4fba-4d8b-9b4e-64dd1c3e9ac3
   Components:
     []
+- !<SceneObject/dab410bb-24f4-4c06-9740-993fd30ff105>
+  PrefabRemaps:
+    []
+  Name: SnapshotRoot
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    - !<own> b90dce90-1a59-4b86-b933-5dc57dfdbaff
 - !<SceneObject/dc4a73a4-54dd-4f20-a48e-0fd4bc64477a>
   PrefabRemaps:
     []
@@ -3162,8 +3204,9 @@
       statusUI: !<MappingBased.AssignableType_4> 1da4988d-0bd2-41db-81d9-923dec21c5ff
       summaryUI: !<MappingBased.AssignableType_5> 371b8ca8-edef-436a-a0a2-61101c7e7623
       cloudSync: !<MappingBased.AssignableType_6> 5b67bd2a-1d38-469c-9319-1eb85aec4d09
-      onboardingUI: !<MappingBased.AssignableType_7> 27f3e08a-46fd-4304-bac8-00f45f3f98ba
-      paperPlacer: !<MappingBased.AssignableType_8> fe5e1bd1-fa37-4805-8c08-3f0fa54a15de
+      snapshot: !<MappingBased.AssignableType_7> b90dce90-1a59-4b86-b933-5dc57dfdbaff
+      onboardingUI: !<MappingBased.AssignableType_8> 27f3e08a-46fd-4304-bac8-00f45f3f98ba
+      paperPlacer: !<MappingBased.AssignableType_9> fe5e1bd1-fa37-4805-8c08-3f0fa54a15de
       onboardingEnabled: true
       bannerSeconds: !<float> 2.000000
       voiceEnabled: true

@@ -65,6 +65,18 @@ async function nextUntilComplete(ui: SteadyTraceLeafInteractor, main: SteadyTrac
 @component
 export class SteadyTraceCompletionScenario extends Scenario {
   async run(): Promise<void> {
+    // Run with sync unconfigured (whatever credentials the scene holds): finished rows must stay on the
+    // device, and the test never writes to the real portal.
+    const cloud = getMain().cloudSync
+    if (cloud) cloud.useTestTransport({request: () => Promise.resolve(null)}, {patientCode: "", supabaseUrl: "", anonKey: ""})
+    try {
+      await this.steps()
+    } finally {
+      if (cloud) cloud.useTestTransport(null)
+    }
+  }
+
+  private async steps(): Promise<void> {
     const main = getMain()
     const ui = new SteadyTraceLeafInteractor()
     await waitForReadyAndResting(main)
@@ -137,10 +149,15 @@ export class SteadyTraceCompletionScenario extends Scenario {
     tlog("after mood tap: status='" + textOf("MoodPromptText") + "' mood=" + main.summaryUI.getSelectedMood())
     expect(main.summaryUI.getSelectedMood()).toBe("steady")
     expect(main.summaryUI.isMoodLocked()).toBe(true)
-    // Sync is not configured in this scene: the rows (now with the mood) are kept for the next sync.
-    expect(textOf("MoodPromptText")).toBe("Thanks — saved on this device")
+    expect(textOf("MoodPromptText")).toBe("Thanks for your feedback!")
+    // Sync is not configured in this run: the rows (now with the mood) are kept for the next sync.
     expect(main.pendingSessionLogs.length).toBe(3)
     expect(main.pendingSessionLogs.every((r) => r.mood === "steady")).toBe(true)
+    // Each kept row also gets its drawing snapshot (the last one may still be finishing).
+    expect(await waitFor(() => main.snapshotsInFlight === 0, 9000)).toBe(true)
+    const snaps = main.pendingSessionLogs.map((r) => r.snapshot_url)
+    tlog("kept rows snapshot sizes: " + snaps.map((u) => (u ? u.length : 0)).join(","))
+    expect(snaps.every((u) => typeof u === "string" && u.indexOf("data:image/jpeg;base64,") === 0 && u.length <= 70000)).toBe(true)
 
     // ---- Restart (real UI) -> A1, counters reset.
     await ui.tap("RestartButton", 500)

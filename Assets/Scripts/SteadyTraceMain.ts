@@ -15,6 +15,7 @@ import { SteadyTraceControlsStripUI } from "./SteadyTraceControlsStripUI";
 import { SteadyTraceStatusUI } from "./SteadyTraceStatusUI";
 import { SteadyTraceSummaryUI } from "./SteadyTraceSummaryUI";
 import { SteadyTraceCloudSync } from "./SteadyTraceCloudSync";
+import { SteadyTraceSnapshot } from "./SteadyTraceSnapshot";
 import { SteadyTraceSession } from "./SteadyTraceState";
 import { buildTodaysSeries } from "./SteadyTraceQueue";
 import { SteadyTraceAudioController } from "./SteadyTraceAudioController";
@@ -49,6 +50,9 @@ const MAX_PENDING_LOGS = 50;
 
 /** How long the cyan "Heard: X" voice confirmation stays in the hint pill. */
 const HEARD_FLASH_SECONDS = 1.5;
+/** After a mood is picked the summary card stays this long with its thank-you, then fades out. */
+const SUMMARY_LINGER_SECONDS = 4.0;
+const SUMMARY_FADE_SECONDS = 0.8;
 
 /** GuideRoot sits this far above the paper's top surface (keeps the ribbons off the paper). */
 const GUIDE_ABOVE_PAPER_CM = 0.1;
@@ -85,6 +89,11 @@ export class SteadyTraceMain extends BaseScriptComponent {
     @input
     @allowUndefined
     cloudSync: SteadyTraceCloudSync;
+
+    @input
+    @allowUndefined
+    @hint("Takes a picture of the drawing when an assignment is finished (session_logs.snapshot_url)")
+    snapshot: SteadyTraceSnapshot;
 
     @input
     @allowUndefined
@@ -158,6 +167,8 @@ export class SteadyTraceMain extends BaseScriptComponent {
     private _lastLogRows: SessionLogRow[] = [];
     private _lastLogSaved = false;
     private _logWrites = 0;
+    /** Snapshot captures still running; a session_logs POST waits for them (each has its own timeout). */
+    private _snapshotsInFlight: Promise<void>[] = [];
     /** Portal ids PATCHed to status "completed" this run (LEAF / logging). */
     private _completedPatched: string[] = [];
     private authoredRootPos: vec3 = vec3.zero();
@@ -713,6 +724,8 @@ export class SteadyTraceMain extends BaseScriptComponent {
     get pendingSessionLogs(): SessionLogRow[] { return this._pendingLogs.slice(); }
     /** Rows of the last session_logs write, and whether the portal stored them. */
     get lastSessionLogs(): SessionLogRow[] { return this._lastLogRows.slice(); }
+    /** Snapshot captures still running. */
+    get snapshotsInFlight(): number { return this._snapshotsInFlight.length; }
     get lastSessionLogsSaved(): boolean { return this._lastLogSaved; }
     /** Portal assignment ids PATCHed to status "completed" so far. */
     get completedAssignmentIds(): string[] { return this._completedPatched.slice(); }
@@ -913,9 +926,11 @@ export class SteadyTraceMain extends BaseScriptComponent {
             replays_used: Math.max(0, this.session.showMeCount - this._asgStartShowMe),
             duration_seconds: Math.max(0, Math.round(getTime() - this._asgStartTime)),
             mood: null,
+            snapshot_url: null,
         };
         this._pendingLogs.push(row);
         print("[SteadyTrace] completion logged: " + JSON.stringify(row));
+        this.captureSnapshot(row);
         if (!cloud || a.portal_id === undefined) return;
         try {
             if (!cloud.isConfigured) return;
@@ -928,19 +943,51 @@ export class SteadyTraceMain extends BaseScriptComponent {
         }
     }
 
+    /**
+     * Picture of the drawing for this row, taken now (the guide is only just starting its fade). Runs in the
+     * background: completion never waits for it, and any failure or timeout leaves snapshot_url null.
+     */
+    private captureSnapshot(row: SessionLogRow): void {
+        if (!this.snapshot || isNull(this.snapshot)) return;
+        try {
+            let p: Promise<void> | null = null;
+            p = this.snapshot.capture().then((url: string | null) => {
+                row.snapshot_url = url;
+            }, () => { /* resolved null already */ }).then(() => {
+                this._snapshotsInFlight = this._snapshotsInFlight.filter((q) => q !== p);
+            });
+            this._snapshotsInFlight.push(p);
+        } catch (e) {
+            print("[SteadyTrace] snapshot: capture failed to start " + e);
+        }
+    }
+
     /** Mood from the Summary card: attach it to every pending row and send them. */
     selectMood(mood: Mood): void {
         print("[SteadyTrace] mood check-in: " + mood);
         this.flushSessionLogs(mood);
+        // Let the thank-you show for a moment, then fade the card away ("transition" timers are
+        // cancelled by Restart / switching assignment / sync, which hide the card themselves).
+        this.cancelTimers("transition");
+        this.schedule("transition", SUMMARY_LINGER_SECONDS, () => {
+            if (!this._summaryVisible) return;
+            const ui = this.summaryUI;
+            if (!ui) {
+                this.hideSummaryCard();
+                return;
+            }
+            ui.fadeOut(SUMMARY_FADE_SECONDS, () => this.hideSummaryCard());
+        });
     }
 
     /** POST the pending rows to session_logs. Rows that can't be stored stay pending for the next try. */
     private flushSessionLogs(mood: Mood | null): void {
         if (this._pendingLogs.length === 0) {
-            if (this.summaryUI && mood) this.summaryUI.setMoodStatus("Thanks — noted");
             return;
         }
-        const rows = this._pendingLogs.map((r) => ({ ...r, mood: r.mood ? r.mood : mood }));
+        // Same row objects (a snapshot that is still being taken lands on them), with the mood attached.
+        const rows = this._pendingLogs;
+        for (const r of rows) if (!r.mood) r.mood = mood;
         this._pendingLogs = [];
         this._lastLogRows = rows;
         this._lastLogSaved = false;
@@ -950,27 +997,26 @@ export class SteadyTraceMain extends BaseScriptComponent {
         const keep = (why: string) => {
             // Offline / unconfigured: keep them (with the mood) for the next flush, oldest first.
             this._pendingLogs = rows.concat(this._pendingLogs).slice(-MAX_PENDING_LOGS);
-            if (this.summaryUI && mood && this._summaryVisible) this.summaryUI.setMoodStatus("Thanks — saved on this device");
             print("[SteadyTrace] session_logs kept locally (" + why + "): " + rows.length + " row(s)");
         };
         if (!cloud || !cloud.isConfigured) {
             keep("sync not configured");
             return;
         }
-        if (this.summaryUI && mood) this.summaryUI.setMoodStatus("Thanks — sending…");
-        try {
-            cloud.logSessions(rows).then((ok: boolean) => {
-                if (write !== this._logWrites) return;
-                this._lastLogSaved = ok;
-                if (!ok) {
-                    keep(cloud.lastStatus);
-                    return;
-                }
-                if (this.summaryUI && mood && this._summaryVisible) this.summaryUI.setMoodStatus("Thanks — sent to your therapist");
-            }).catch(() => keep("error"));
-        } catch (e) {
-            keep("" + e);
-        }
+        const send = () => {
+            try {
+                cloud.logSessions(rows).then((ok: boolean) => {
+                    if (write !== this._logWrites) return;
+                    this._lastLogSaved = ok;
+                    if (!ok) keep(cloud.lastStatus);
+                }).catch(() => keep("error"));
+            } catch (e) {
+                keep("" + e);
+            }
+        };
+        // A picture still being taken goes in the same POST (each capture times out on its own).
+        if (this._snapshotsInFlight.length === 0) send();
+        else Promise.all(this._snapshotsInFlight.slice()).then(send, send);
     }
 
     private playClick(): void {

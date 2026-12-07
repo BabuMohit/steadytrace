@@ -192,13 +192,23 @@ export class SteadyTraceRemoteSyncScenario extends Scenario {
         expect(r.mood).toBe("energized")
         expect(typeof r.duration_seconds === "number" && r.duration_seconds >= 0).toBe(true)
         expect(Object.keys(r).sort().join(",")).toBe(
-          "assignment_id,assignment_title,duration_seconds,mood,parts_completed,patient_code,replays_used")
+          "assignment_id,assignment_title,duration_seconds,mood,parts_completed,patient_code,replays_used,snapshot_url")
+        // The drawing snapshot: a small JPEG data URL, or null when the picture could not be taken.
+        const snap = r.snapshot_url
+        expect(snap === null || (typeof snap === "string" && snap.indexOf("data:image/jpeg;base64,") === 0
+          && snap.length > 200 && snap.length <= 70000)).toBe(true)
+        expect(r.clinician_note === undefined).toBe(true) // clinician-only column, never written by the Lens
       }
+      const shots = rows.filter((r) => typeof r.snapshot_url === "string").length
+      tlog("snapshot_url: " + shots + "/3 rows with a picture, sizes "
+        + rows.map((r) => (r.snapshot_url ? r.snapshot_url.length : 0)).join(",")
+        + " (snapshot status " + (main.snapshot ? main.snapshot.lastStatus : "not wired") + ")")
+      if (main.snapshot) expect(shots).toBe(3) // Preview renders the paper offscreen, so every row has one
       expect(await waitFor(() => main.lastSessionLogsSaved, 2000)).toBe(true)
       expect(main.pendingSessionLogs.length).toBe(0)
       expect(main.summaryUI.getSelectedMood()).toBe("energized")
       expect(main.summaryUI.isMoodLocked()).toBe(true)
-      expect(textOf("MoodPromptText")).toBe("Thanks — sent to your therapist")
+      expect(textOf("MoodPromptText")).toBe("Thanks for your feedback!")
 
       // The row locks after one choice: the other moods stop taking taps, so no second log is sent.
       for (const n of ["MoodSteady", "MoodTired"]) {
@@ -209,6 +219,15 @@ export class SteadyTraceRemoteSyncScenario extends Scenario {
       await sleep(300)
       expect(stub.find("POST", "/rest/v1/session_logs").length).toBe(1)
       expect(main.summaryUI.getSelectedMood()).toBe("energized")
+
+      // A few seconds after the mood, the card fades out and hides itself.
+      expect(await waitFor(() => main.summaryUI.isFading(), 6000, 16)).toBe(true)
+      expect(main.summaryVisible).toBe(true)
+      expect(await waitFor(() => !main.summaryVisible, 3000)).toBe(true)
+      expect(main.summaryUI.isFading()).toBe(false)
+      const cardHost = findSceneObjectByName("SummaryContent")
+      expect(cardHost !== null && !cardHost.isEnabledInHierarchy).toBe(true)
+      tlog("c10: summary card faded out after the mood check-in")
       tlog("c10: remote queue, image, offline fallback and write-back verified")
     } finally {
       cloud.useTestTransport(null)

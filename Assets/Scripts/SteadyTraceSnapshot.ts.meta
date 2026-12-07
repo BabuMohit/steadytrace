@@ -1,0 +1,65 @@
+- !<AssetImportMetadata/0ef97dca-8c59-497a-8cbb-88559af57582>
+  ImportedAssetIds:
+    TypeScriptAsset: !<reference> 0c02233d-1b4e-4358-84c4-e129f1d2b4cb
+  ImporterName: TypeScriptAssetImporter
+  PrimaryAsset: !<reference> 0c02233d-1b4e-4358-84c4-e129f1d2b4cb
+  PackageType: NotAPackage
+  LegacyPackagePolicy: ~
+  ExtraData:
+    {}
+  AssetDataMap:
+    TypeScriptAsset: !<own> 25c71c86-be1b-4282-b47d-c73cc7ca39d0
+  DependentFiles:
+    []
+  ImporterSettings: !<AssetImporterSettings>
+    {}
+  CompressionSettings: !<own> 00000000-0000-0000-0000-000000000000
+- !<TypeScriptAssetData/25c71c86-be1b-4282-b47d-c73cc7ca39d0>
+  SvgIcon: ""
+  SetupScript:
+    code: ""
+  Description: ""
+  VersionMajor: 0
+  VersionMinor: 0
+  VersionPatch: 0
+  VersionPrerelease: ""
+  UpdateOrder: 0
+  RunInEditor: false
+  ComponentUid: bbc994ad-c4b3-4a58-99f3-2b23f8f36c12
+  ExportUid: 00000000-0000-0000-0000-000000000000
+  PackagePolicy: CanBeUnpacked
+  ScriptInputsHidden:
+    cameraModule: false
+    deviceImageSmallerDimension: false
+    enabledCapture: false
+    maxDataUrlChars: false
+    paperFrame: false
+    previewWidthPx: false
+    timeoutSec: false
+  ScriptTypesHidden:
+    {}
+  ReadMe: !<reference> 00000000-0000-0000-0000-000000000000
+  DeclarationFile: !<reference> 00000000-0000-0000-0000-000000000000
+  Tags:
+    []
+  Attachments:
+    []
+  DefaultScriptInputs:
+    - paperFrame: !<reference.SceneObject> 00000000-0000-0000-0000-000000000000
+      cameraModule: !<reference.CameraModule> 00000000-0000-0000-0000-000000000000
+      timeoutSec: !<float> 4.000000
+      previewWidthPx: !<float> 320.000000
+      deviceImageSmallerDimension: !<float> 480.000000
+      maxDataUrlChars: !<float> 70000.000000
+      enabledCapture: true
+  ScriptTypes:
+    -
+      {}
+  InputLines:
+    - "// @input SceneObject paperFrame {\"hint\":\"GuideRoot — the paper's coordinate frame (sheet centre, x = width, z = height toward the writer)\"}"
+    - '// @input Asset.CameraModule cameraModule {"hint":"Camera Module (SPECS). Optional: resolved with require() when not wired"}'
+    - '// @input float timeoutSec = 8 {"hint":"Give up after this long and send no picture (s)"}'
+    - '// @input float previewWidthPx = 320 {"hint":"Preview render width in pixels (height follows the A4 aspect)"}'
+    - '// @input float deviceImageSmallerDimension = 480 {"hint":"SPECS camera frame: smaller side in pixels"}'
+    - '// @input float maxDataUrlChars = 70000 {"hint":"Largest data URL sent (characters); ~70k chars is ~50 KB of JPEG"}'
+    - // @input bool enabledCapture = true

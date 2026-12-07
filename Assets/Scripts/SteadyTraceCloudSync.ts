@@ -135,8 +135,18 @@ export class SteadyTraceCloudSync extends BaseScriptComponent {
         try {
             if (!rows || rows.length === 0) return true;
             if (!this.ready()) return false;
-            const res = await this.request(this.baseUrl() + "/rest/v1/" + this.sessionLogsTable,
-                "POST", JSON.stringify(rows), { "Prefer": "return=minimal" });
+            const url = this.baseUrl() + "/rest/v1/" + this.sessionLogsTable;
+            let res = await this.request(url, "POST", JSON.stringify(rows), { "Prefer": "return=minimal" });
+            if (res && res.status === 400 && (res.text || "").indexOf("snapshot_url") >= 0) {
+                // Portal without the snapshot_url column yet: store the log without the picture.
+                print("[SteadyTrace] sync: session_logs has no snapshot_url column, sending without pictures");
+                const plain = rows.map((r) => {
+                    const c: any = { ...r };
+                    delete c.snapshot_url;
+                    return c;
+                });
+                res = await this.request(url, "POST", JSON.stringify(plain), { "Prefer": "return=minimal" });
+            }
             const ok = !!res && this.isOk(res.status);
             if (res && !ok) this.status = "error: session_logs HTTP " + res.status + " " + res.text.slice(0, 160);
             if (ok) this.status = "ok";
